@@ -4,7 +4,9 @@ import ProjectDashboard from './components/ProjectDashboard';
 import CrewList from './components/CrewList';
 import BookingOverview from './components/BookingOverview';
 import Settings from './components/Settings';
-import { LayoutDashboard, Users, CalendarRange, Settings as SettingsIcon } from 'lucide-react';
+import Lists from './components/Lists';
+import CompanyList from './components/CompanyList';
+import { LayoutDashboard, Users, CalendarRange, Settings as SettingsIcon, List as ListIcon, Building2 } from 'lucide-react';
 
 const Sidebar = () => {
   const location = useLocation();
@@ -12,7 +14,9 @@ const Sidebar = () => {
   const navItems = [
     { id: 'projects', label: 'Projects', path: '/projects', icon: <LayoutDashboard size={20} /> },
     { id: 'crew', label: 'Crew Database', path: '/crew', icon: <Users size={20} /> },
+    { id: 'companies', label: 'Companies', path: '/companies', icon: <Building2 size={20} /> },
     { id: 'bookings', label: 'Bookings', path: '/bookings', icon: <CalendarRange size={20} /> },
+    { id: 'lists', label: 'Lists', path: '/lists', icon: <ListIcon size={20} /> },
     { id: 'settings', label: 'Settings', path: '/settings', icon: <SettingsIcon size={20} /> },
   ];
 
@@ -61,7 +65,9 @@ const App: React.FC = () => {
             <Route path="/" element={<ProjectDashboard />} />
             <Route path="/projects" element={<ProjectDashboard />} />
             <Route path="/crew" element={<CrewList />} />
+            <Route path="/companies" element={<CompanyList />} />
             <Route path="/bookings" element={<BookingOverview />} />
+            <Route path="/lists" element={<Lists />} />
             <Route path="/settings" element={<Settings />} />
           </Routes>
         </main>

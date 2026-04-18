@@ -1,5 +1,7 @@
 # Database Schema Reference
 
+*Last Updated: 2026-04-18*
+
 This document provides a detailed overview of the PostgreSQL database schema managed by Prisma.
 
 ## Enums
@@ -11,11 +13,15 @@ Defines the employment relationship of a crew member.
 - `PARTNER_STAFF`
 
 ### `BookingStatus`
-Defines the state of a crew allocation to a project position.
 - `AVAILABLE`
 - `PENCIL`
 - `CONFIRMED`
 - `CANCELLED`
+
+### `CompanyType`
+- `CLIENT`
+- `SUPPLIER`
+- `BOTH`
 
 ---
 
@@ -26,85 +32,69 @@ Defines the state of a crew allocation to a project position.
 #### `CrewMember`
 The central profile for all personnel.
 - `id`: Unique identifier (Int, PK).
-- `firstName`, `middleName`, `lastName`: Name components.
-- `displayName`: How the name appears in lists (defaults to "First Last").
-- `pronouns`: Identity preference.
-- `birthday`: Date of birth.
+- `displayName`: Custom formatted name.
 - `type`: `CrewType` enum.
 - `archived`: Soft-delete flag.
-- `note`: Internal admin notes.
-- `passportNumber`, `idNumber`: Travel/Identification data.
-- `licensePlate`, `driversLicense`: Logistical/Technical specs.
-- `dietary`, `clothingSize`: Personal specs for catering and uniform.
-- **Relations**: Linked to emails, phones, addresses, socials, websites, categories, skills, bookings, and documents.
+- **Relations**: Linked to emails, phones, addresses, socials, websites, categories, skills, documents (internal), and companies.
 
-#### `CrewEmail`, `CrewPhone`, `CrewAddress`
-Labeled contact methods for crew members.
-- `label`: e.g., "Work", "Home", "Office".
-- `isHomebase`: (Address only) Flag for calculating travel distances.
-
-#### `CrewSocial`, `CrewWebsite`
-Online presence links (Instagram, LinkedIn, Portfolio, etc.).
+#### `CrewEmail`, `CrewPhone`, `CrewAddress`, `CrewSocial`, `CrewWebsite`
+Labeled contact methods and online presence links.
 
 #### `Category`, `Skill`
-Taxonomies for filtering personnel. These use many-to-many relationships with `CrewMember`.
+Global taxonomies using many-to-many relationships. Managed in the **Lists** module.
 
 ---
 
-### 2. Projects & Production
+### 2. Corporate (Companies)
+
+#### `Company`
+Database of business partners.
+- `name`: Business entity name.
+- `type`: `CompanyType` (Client/Supplier/Both).
+- `taxId`: International tax identifier.
+- `taxIdRegion`: (EU, US, TH, BR).
+- `notes`: Internal corporate intelligence.
+- **Relations**: Many-to-many link to `CrewMember` (for grouping talent by representation/employer).
+
+#### `CompanyContact`
+Specific administrative contacts (e.g., Billing, Management).
+
+---
+
+### 3. Projects & Logistics
 
 #### `Project`
-The main entity for production tracking.
-- `id`: Unique identifier (Int, PK).
-- `name`: Production title.
-- `description`: Scope of work.
-- `status`: e.g., "Lead", "Planning", "In Progress", "Completed".
-- `location`: Primary venue or city.
-- `startDate`, `endDate`: Overall operational window.
-- `tags`: Array of strings for flexible categorization.
-- `archived`: Soft-delete flag.
+Main production entity.
+- `name`, `description`, `status`, `location`.
+- `startDate`, `endDate`: Operational window.
+- `tags`: Categorization tags.
+- **Relations**: Linked to positions, dates (phases), needs, and debriefs.
 
 #### `ProjectDate` (Timeline Phases)
-Specific date ranges within a project (e.g., "Build", "Rehearsal", "Shoot").
-- `label`: Name of the phase.
-- `startDate`, `endDate`: Specific timing.
+- `label`: Phase name (e.g., "Shoot", "Rehearsal").
+- `startDate`, `endDate`: Phase-specific timing.
 
 #### `ProjectNeed` (Logistics)
-Tracking physical requirements for the production.
-- `name`: Requirement identifier (e.g., "Chairs").
-- `quantity`: Number of items required (Int, default 1).
-- `category`: Grouping (e.g., "Infrastructure", "Catering").
-- `location`: Specific delivery point.
-- `fromDate`, `untilDate`: Timing of the requirement.
+- `name`: Item needed (e.g., "Truck").
+- `quantity`: Amount required (default 1).
+- `category`: Primary grouping.
+- `subCategory`: Finer categorization (e.g., "Small Car" under "Transport").
 
----
-
-### 3. Crewing & Bookings
-
-#### `Position`
-A specific role slot within a project (e.g., "Camera Operator").
-- `role`: The job title.
-- `projectId`: Parent project link.
-
-#### `Booking`
-The intersection of a `Position` and a `CrewMember`.
-- `status`: `BookingStatus` (Pencil/Confirmed).
-- `startDate`, `endDate`: Individual booking dates (can differ from project dates).
-- `notes`: Specific instructions for this crew member.
+#### `ProjectDebrief` (Intelligence)
+- `content`: Observation text.
+- `category`: (general, technical, production, others).
+- `sentiment`: (positive, negative, improvement, thanks, neutral).
+- `resolved`, `important`: Operational status flags.
 
 ---
 
 ### 4. System & Files
 
-#### `Document` (Project) / `CrewDocument`
-Storage links for files.
-- `name`: File name.
-- `url`: Path to the file on Nextcloud.
+#### Documents (Project)
+Project documents are **not** stored in the local database. They are fetched in real-time from Nextcloud.
 
-#### `Link`
-External URLs associated with a project.
+#### `CrewDocument`
+Storage links for personnel-specific files (e.g., IDs, contracts).
 
 #### `SystemSetting`
-Global key-value pairs.
-- `key`: Identifier (e.g., `NEXTCLOUD_URL`).
-- `value`: Config value.
+Global key-value pairs (e.g., `NEXTCLOUD_URL`).

@@ -45,23 +45,48 @@ export class NextcloudService {
     }
   }
 
-  async uploadFile(projectName: string, fileName: string, fileBuffer: Buffer): Promise<string> {
+  async uploadFile(projectName: string, fileName: string, fileBuffer: Buffer, subPath: string = ''): Promise<string> {
     const { client, rootFolder } = await this.getClient();
     
     // Path structure: [root]/ck-projectmanagement/projects/[ProjectName]
     const cleanProjectName = projectName.replace(/[^a-z0-9]/gi, '_').toLowerCase();
-    const projectFolderPath = `${rootFolder}/ck-projectmanagement/projects/${cleanProjectName}`;
+    let projectFolderPath = `${rootFolder}/ck-projectmanagement/projects/${cleanProjectName}`;
+    
+    if (subPath) {
+      const cleanSubPath = subPath.startsWith('/') ? subPath : `/${subPath}`;
+      projectFolderPath += cleanSubPath;
+    }
     
     await this.ensureFolder(projectFolderPath);
     
     const filePath = `${projectFolderPath}/${fileName}`;
     await client.putFileContents(filePath, fileBuffer);
     
-    // We return the relative path for database storage
     return filePath;
   }
 
-  // Nextcloud doesn't provide a direct permanent "URL" via WebDAV easily that's public
-  // We'll store the path and potentially generate a share link later or just return the path
-  // For now, let's just return the DAV path.
+  async getDirectoryContents(projectName: string, subPath: string = ''): Promise<any[]> {
+    const { client, rootFolder } = await this.getClient();
+    const cleanProjectName = projectName.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+    let projectFolderPath = `${rootFolder}/ck-projectmanagement/projects/${cleanProjectName}`;
+    
+    if (subPath) {
+      // Ensure subPath is cleaned and appended correctly
+      const cleanSubPath = subPath.startsWith('/') ? subPath : `/${subPath}`;
+      projectFolderPath += cleanSubPath;
+    }
+    
+    if (!(await client.exists(projectFolderPath))) {
+      return [];
+    }
+    
+    const contents = await client.getDirectoryContents(projectFolderPath);
+    return contents as any[];
+  }
+
+  async getFileContents(filePath: string): Promise<Buffer> {
+    const { client } = await this.getClient();
+    const buffer = await client.getFileContents(filePath, { format: 'binary' });
+    return buffer as Buffer;
+  }
 }

@@ -32,6 +32,7 @@ model CrewMember {
   note           String?
   categories     Category[]     @relation("CrewCategories")
   skills         Skill[]        @relation("CrewSkills")
+  companies      Company[]      @relation("CrewCompanies")
   
   passportNumber String?
   idNumber       String?
@@ -45,6 +46,47 @@ model CrewMember {
 
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
+}
+
+model Company {
+  id             Int              @id @default(autoincrement())
+  name           String
+  type           CompanyType      @default(BOTH)
+  addressStreet  String?
+  addressCity    String?
+  addressZip     String?
+  addressCountry String?          @default("Belgium")
+  phone          String?
+  email          String?
+  website        String?
+  instagram      String?
+  linkedin       String?
+  taxId          String?
+  taxIdRegion    String?          @default("EU")
+  notes          String?
+  archived       Boolean          @default(false)
+  
+  contacts       CompanyContact[]
+  crewMembers    CrewMember[]     @relation("CrewCompanies")
+  
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+}
+
+model CompanyContact {
+  id             Int      @id @default(autoincrement())
+  name           String
+  role           String?
+  email          String?
+  phone          String?
+  companyId      Int
+  company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+}
+
+enum CompanyType {
+  CLIENT
+  SUPPLIER
+  BOTH
 }
 
 model CrewEmail {
@@ -122,27 +164,44 @@ model Project {
   location     String?
   archived     Boolean       @default(false)
   tags         String[]      @default([])
-  
+
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
-  
-  documents    Document[]
-  links        Link[]
+
   positions    Position[]
   projectDates ProjectDate[]
   needs        ProjectNeed[]
+  debriefs     ProjectDebrief[]
 }
 
+model ProjectDebrief {
+  id          Int      @id @default(autoincrement())
+  content     String
+  category    String   // e.g. "general", "technical", "production", "others"
+  sentiment   String   // e.g. "positive", "negative", "improvement", "thanks", "neutral"
+  resolved    Boolean  @default(false)
+  important   Boolean  @default(false)
+
+  projectId   Int
+  project     Project  @relation(fields: [projectId], references: [id])
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+
+
 model ProjectNeed {
-  id        Int       @id @default(autoincrement())
-  name      String
-  quantity  Int       @default(1)
-  category  String    @default("General")
-  location  String?
-  fromDate  DateTime?
-  untilDate DateTime?
-  projectId Int
-  project   Project   @relation(fields: [projectId], references: [id])
+  id          Int       @id @default(autoincrement())
+  name        String
+  quantity    Int       @default(1)
+  category    String    @default("General")
+  subCategory String?
+  location    String?
+  fromDate    DateTime?
+  untilDate   DateTime?
+  projectId   Int
+  project     Project   @relation(fields: [projectId], references: [id])
 }
 
 model ProjectDate {
@@ -174,23 +233,8 @@ model Booking {
   position     Position      @relation(fields: [positionId], references: [id])
 }
 
-model Document {
-  id        Int     @id @default(autoincrement())
-  name      String
-  url       String
-  projectId Int
-  project   Project @relation(fields: [projectId], references: [id])
-}
-
-model Link {
-  id        Int     @id @default(autoincrement())
-  name      String
-  url       String
-  projectId Int
-  project   Project @relation(fields: [projectId], references: [id])
-}
-
 enum CrewType {
+
   EMPLOYEE
   FREELANCER
   PARTNER_STAFF

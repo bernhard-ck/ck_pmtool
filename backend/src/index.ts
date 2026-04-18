@@ -2,6 +2,7 @@ import express, { Request, Response } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import multer from 'multer';
+import path from 'path';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import pg from 'pg';
@@ -32,21 +33,113 @@ app.get('/api/settings/categories', async (req, res) => {
   res.json(cats);
 });
 
+app.post('/api/settings/categories', async (req, res) => {
+  try {
+    const { name } = req.body;
+    const cat = await prisma.category.create({ data: { name } });
+    res.status(201).json(cat);
+  } catch (error) {
+    res.status(400).json({ error: 'Failed' });
+  }
+});
+
+app.put('/api/settings/categories/:id', async (req, res) => {
+  try {
+    const { name } = req.body;
+    const cat = await prisma.category.update({ where: { id: parseInt(req.params.id) }, data: { name } });
+    res.json(cat);
+  } catch (error) {
+    res.status(400).json({ error: 'Failed' });
+  }
+});
+
+app.delete('/api/settings/categories/:id', async (req, res) => {
+  try {
+    await prisma.category.delete({ where: { id: parseInt(req.params.id) } });
+    res.status(204).send();
+  } catch (error) {
+    res.status(400).json({ error: 'Failed' });
+  }
+});
+
 app.get('/api/settings/skills', async (req, res) => {
   const skills = await prisma.skill.findMany({ orderBy: { name: 'asc' } });
   res.json(skills);
+});
+
+app.post('/api/settings/skills', async (req, res) => {
+  try {
+    const { name } = req.body;
+    const skill = await prisma.skill.create({ data: { name } });
+    res.status(201).json(skill);
+  } catch (error) {
+    res.status(400).json({ error: 'Failed' });
+  }
+});
+
+app.put('/api/settings/skills/:id', async (req, res) => {
+  try {
+    const { name } = req.body;
+    const skill = await prisma.skill.update({ where: { id: parseInt(req.params.id) }, data: { name } });
+    res.json(skill);
+  } catch (error) {
+    res.status(400).json({ error: 'Failed' });
+  }
+});
+
+app.delete('/api/settings/skills/:id', async (req, res) => {
+  try {
+    await prisma.skill.delete({ where: { id: parseInt(req.params.id) } });
+    res.status(204).send();
+  } catch (error) {
+    res.status(400).json({ error: 'Failed' });
+  }
+});
+
+app.post('/api/settings/:type/rename', async (req: Request, res: Response) => {
+  const { type } = req.params;
+  const { oldName, newName } = req.body;
+  try {
+    if (type === 'needs_categories') {
+      await prisma.projectNeed.updateMany({ where: { category: oldName }, data: { category: newName } });
+    } else if (type === 'needs_subcategories') {
+      await prisma.projectNeed.updateMany({ where: { subCategory: oldName }, data: { subCategory: newName } });
+    } else if (type === 'project_phases') {
+      await prisma.projectDate.updateMany({ where: { label: oldName }, data: { label: newName } });
+    }
+    res.json({ success: true });
+  } catch (error) {
+    res.status(400).json({ error: 'Rename failed' });
+  }
 });
 
 app.get('/api/settings/needs/suggestions', async (req, res) => {
   try {
     const names = await prisma.projectNeed.findMany({ select: { name: true }, distinct: ['name'] });
     const categories = await prisma.projectNeed.findMany({ select: { category: true }, distinct: ['category'] });
+    const subCategories = await prisma.projectNeed.findMany({ 
+      where: { subCategory: { not: null } },
+      select: { subCategory: true }, 
+      distinct: ['subCategory'] 
+    });
     res.json({
       names: names.map(n => n.name),
-      categories: categories.map(c => c.category)
+      categories: categories.map(c => c.category),
+      subCategories: subCategories.map(s => s.subCategory as string)
     });
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch suggestions' });
+  }
+});
+
+app.get('/api/settings/phases', async (req, res) => {
+  try {
+    const defaultPhases = ['Development', 'Financing', 'Pre-production', 'Preparation', 'Rehearsal', 'Tech setup', 'Preview', 'Show', 'Production', 'Deadline', 'Post-production', 'Marketing', 'Distribution', 'Closing'];
+    const dbPhases = await prisma.projectDate.findMany({ select: { label: true }, distinct: ['label'] });
+    const allPhases = Array.from(new Set([...defaultPhases, ...dbPhases.map(p => p.label)]));
+    res.json(allPhases.sort((a, b) => a.localeCompare(b)));
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch phases' });
   }
 });
 
@@ -77,33 +170,49 @@ app.put('/api/settings/nextcloud', async (req, res) => {
 
 app.post('/api/settings/:type/merge', async (req: Request, res: Response) => {
   const { type } = req.params;
-  const { sourceId, targetId } = req.body;
+  const { sourceId, targetId, sourceName, targetName } = req.body;
   try {
     if (type === 'categories') {
-      const source = await prisma.category.findUnique({ where: { id: sourceId }, include: { crewMembers: true } });
+      const source = await prisma.category.findUnique({ where: { id: parseInt(sourceId as string) }, include: { crewMembers: true } });
       if (source) {
         for (const member of source.crewMembers) {
           await prisma.crewMember.update({
             where: { id: member.id },
-            data: { categories: { connect: { id: targetId }, disconnect: { id: sourceId } } }
+            data: { categories: { connect: { id: parseInt(targetId as string) }, disconnect: { id: parseInt(sourceId as string) } } }
           });
         }
-        await prisma.category.delete({ where: { id: sourceId } });
+        await prisma.category.delete({ where: { id: parseInt(sourceId as string) } });
       }
-    } else {
-      const source = await prisma.skill.findUnique({ where: { id: sourceId }, include: { crewMembers: true } });
+    } else if (type === 'skills') {
+      const source = await prisma.skill.findUnique({ where: { id: parseInt(sourceId as string) }, include: { crewMembers: true } });
       if (source) {
         for (const member of source.crewMembers) {
           await prisma.crewMember.update({
             where: { id: member.id },
-            data: { skills: { connect: { id: targetId }, disconnect: { id: sourceId } } }
+            data: { skills: { connect: { id: parseInt(targetId as string) }, disconnect: { id: parseInt(sourceId as string) } } }
           });
         }
-        await prisma.skill.delete({ where: { id: sourceId } });
+        await prisma.skill.delete({ where: { id: parseInt(sourceId as string) } });
       }
+    } else if (type === 'needs_categories') {
+      await prisma.projectNeed.updateMany({
+        where: { category: sourceName },
+        data: { category: targetName }
+      });
+    } else if (type === 'needs_subcategories') {
+      await prisma.projectNeed.updateMany({
+        where: { subCategory: sourceName },
+        data: { subCategory: targetName }
+      });
+    } else if (type === 'project_phases') {
+      await prisma.projectDate.updateMany({
+        where: { label: sourceName },
+        data: { label: targetName }
+      });
     }
     res.json({ success: true });
   } catch (error) {
+    console.error(error);
     res.status(400).json({ error: 'Merge failed' });
   }
 });
@@ -111,7 +220,7 @@ app.post('/api/settings/:type/merge', async (req: Request, res: Response) => {
 // --- Crew Members Routes ---
 
 app.get('/api/crew', async (req: Request, res: Response) => {
-  const { search, type, category, archived } = req.query;
+  const { search, type, category, skill, license, archived } = req.query;
   try {
     const where: any = {};
     if (search) {
@@ -125,6 +234,10 @@ app.get('/api/crew', async (req: Request, res: Response) => {
     }
     if (type && type !== 'All') where.type = String(type);
     if (category && category !== 'All') where.categories = { some: { name: String(category) } };
+    if (skill && skill !== 'All') where.skills = { some: { name: String(skill) } };
+    if (license && license !== 'All') {
+      where.driversLicense = { has: String(license) };
+    }
     where.archived = archived === 'true';
 
     const crew = await prisma.crewMember.findMany({
@@ -138,7 +251,8 @@ app.get('/api/crew', async (req: Request, res: Response) => {
         categories: true,
         skills: true,
         documents: true,
-        bookings: true
+        bookings: true,
+        companies: true
       },
       orderBy: { lastName: 'asc' }
     });
@@ -151,7 +265,7 @@ app.get('/api/crew', async (req: Request, res: Response) => {
 
 app.post('/api/crew', async (req: Request, res: Response) => {
   try {
-    const { firstName, middleName, lastName, displayName, pronouns, birthday, type, emails, phones, addresses, socials, websites, categories, skills, ...rest } = req.body;
+    const { firstName, middleName, lastName, displayName, pronouns, birthday, type, emails, phones, addresses, socials, websites, categories, skills, companies, ...rest } = req.body;
     const newMember = await prisma.crewMember.create({
       data: {
         firstName, middleName, lastName, pronouns,
@@ -175,6 +289,9 @@ app.post('/api/crew', async (req: Request, res: Response) => {
             where: { name: s },
             create: { name: s }
           }))
+        },
+        companies: {
+          connect: (companies || []).map((id: number) => ({ id }))
         }
       }
     });
@@ -189,7 +306,7 @@ app.put('/api/crew/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   const crewId = parseInt(id);
   try {
-    const { firstName, middleName, lastName, displayName, pronouns, birthday, type, emails, phones, addresses, socials, websites, categories, skills, archived, ...rest } = req.body;
+    const { firstName, middleName, lastName, displayName, pronouns, birthday, type, emails, phones, addresses, socials, websites, categories, skills, companies, archived, ...rest } = req.body;
     
     await prisma.crewEmail.deleteMany({ where: { crewMemberId: crewId } });
     await prisma.crewPhone.deleteMany({ where: { crewMemberId: crewId } });
@@ -223,6 +340,10 @@ app.put('/api/crew/:id', async (req: Request, res: Response) => {
             where: { name: s },
             create: { name: s }
           }))
+        },
+        companies: {
+          set: [],
+          connect: (companies || []).map((id: number) => ({ id }))
         }
       }
     });
@@ -245,6 +366,115 @@ app.delete('/api/crew/:id', async (req: Request, res: Response) => {
     await prisma.crewSocial.deleteMany({ where: { crewMemberId: crewId } });
     await prisma.crewWebsite.deleteMany({ where: { crewMemberId: crewId } });
     await prisma.crewMember.delete({ where: { id: crewId } });
+    res.status(204).send();
+  } catch (error) {
+    res.status(400).json({ error: 'Delete failed' });
+  }
+});
+
+// --- Companies Routes ---
+
+app.get('/api/companies', async (req: Request, res: Response) => {
+  const { search, type, archived } = req.query;
+  try {
+    const where: any = {};
+    if (search) {
+      where.OR = [
+        { name: { contains: String(search), mode: 'insensitive' } },
+        { email: { contains: String(search), mode: 'insensitive' } },
+        { taxId: { contains: String(search), mode: 'insensitive' } }
+      ];
+    }
+    if (type && type !== 'All') where.type = type;
+    where.archived = archived === 'true';
+
+    const companies = await prisma.company.findMany({
+      where,
+      include: {
+        contacts: true,
+        crewMembers: {
+          select: { id: true, firstName: true, lastName: true, displayName: true }
+        }
+      },
+      orderBy: { name: 'asc' }
+    });
+    res.json(companies);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch companies' });
+  }
+});
+
+app.get('/api/companies/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  try {
+    const company = await prisma.company.findUnique({
+      where: { id: parseInt(id) },
+      include: {
+        contacts: true,
+        crewMembers: true
+      }
+    });
+    if (!company) return res.status(404).json({ error: 'Not found' });
+    res.json(company);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed' });
+  }
+});
+
+app.post('/api/companies', async (req: Request, res: Response) => {
+  try {
+    const { contacts, crewMembers, notes, ...data } = req.body;
+    const company = await prisma.company.create({
+      data: {
+        ...data,
+        notes,
+        contacts: { create: contacts || [] },
+        crewMembers: {
+          connect: (crewMembers || []).map((id: number) => ({ id }))
+        }
+      },
+      include: { contacts: true, crewMembers: true }
+    });
+    res.status(201).json(company);
+  } catch (error) {
+    console.error(error);
+    res.status(400).json({ error: 'Failed to create company' });
+  }
+});
+
+app.put('/api/companies/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const companyId = parseInt(id);
+  try {
+    const { contacts, crewMembers, notes, ...data } = req.body;
+    
+    await prisma.companyContact.deleteMany({ where: { companyId } });
+
+    const updated = await prisma.company.update({
+      where: { id: companyId },
+      data: {
+        ...data,
+        notes,
+        contacts: { create: contacts || [] },
+        crewMembers: {
+          set: [],
+          connect: (crewMembers || []).map((id: number | string) => ({ id: typeof id === 'string' ? parseInt(id) : id }))
+        }
+      },
+      include: { contacts: true, crewMembers: true }
+    });
+    res.json(updated);
+  } catch (error) {
+    console.error(error);
+    res.status(400).json({ error: 'Update failed' });
+  }
+});
+
+app.delete('/api/companies/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  try {
+    await prisma.companyContact.deleteMany({ where: { companyId: parseInt(id) } });
+    await prisma.company.delete({ where: { id: parseInt(id) } });
     res.status(204).send();
   } catch (error) {
     res.status(400).json({ error: 'Delete failed' });
@@ -274,9 +504,8 @@ app.get('/api/projects', async (req: Request, res: Response) => {
       include: {
         positions: { include: { bookings: { include: { crewMember: { include: { emails: true, phones: true } } } } } },
         projectDates: true,
-        documents: true,
-        links: true,
-        needs: true
+        needs: true,
+        debriefs: true
       },
       orderBy: { createdAt: 'desc' }
     });
@@ -294,9 +523,8 @@ app.get('/api/projects/:id', async (req: Request, res: Response) => {
       include: {
         positions: { include: { bookings: { include: { crewMember: { include: { emails: true, phones: true } } } } } },
         projectDates: { orderBy: { startDate: 'asc' } },
-        documents: true,
-        links: true,
-        needs: true
+        needs: true,
+        debriefs: { orderBy: { createdAt: 'desc' } }
       }
     });
     res.json(project);
@@ -308,28 +536,127 @@ app.get('/api/projects/:id', async (req: Request, res: Response) => {
 app.post('/api/projects', async (req: Request, res: Response) => {
   try {
     const { name, description, status, location, startDate, endDate, projectDates, tags } = req.body;
+    
+    const parseDate = (d: any) => {
+      if (!d || d === '') return null;
+      const date = new Date(d);
+      return isNaN(date.getTime()) ? null : date;
+    };
+
     const newProject = await prisma.project.create({
       data: {
         name, description, status: status || 'Lead', location, tags: tags || [],
-        startDate: startDate && startDate !== '' ? new Date(startDate) : null,
-        endDate: endDate && endDate !== '' ? new Date(endDate) : null,
-        projectDates: projectDates && Array.isArray(projectDates) && projectDates.length > 0 ? {
-          create: projectDates.map((pd: any) => ({
-            label: pd.label,
-            startDate: new Date(pd.startDate),
-            endDate: new Date(pd.endDate)
-          }))
+        startDate: parseDate(startDate),
+        endDate: parseDate(endDate),
+        projectDates: projectDates && Array.isArray(projectDates) ? {
+          create: projectDates
+            .filter((pd: any) => pd.label && pd.label.trim() !== '')
+            .map((pd: any) => ({
+              label: pd.label,
+              startDate: parseDate(pd.startDate) || new Date(),
+              endDate: parseDate(pd.endDate) || new Date()
+            }))
         } : undefined
       }
     });
     res.status(201).json(newProject);
   } catch (error) {
-    res.status(400).json({ error: 'Failed' });
+    console.error('CREATE PROJECT ERROR:', error);
+    res.status(400).json({ error: 'Failed to create project' });
+  }
+});
+
+app.put('/api/projects/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  try {
+    const { name, description, status, location, startDate, endDate, projectDates, tags, archived } = req.body;
+    const projectId = parseInt(id);
+
+    const parseDate = (d: any) => {
+      if (!d || d === '') return null;
+      const date = new Date(d);
+      return isNaN(date.getTime()) ? null : date;
+    };
+
+    // Update main project data and handle nested projectDates
+    const updatedProject = await prisma.project.update({
+      where: { id: projectId },
+      data: {
+        name, description, status, location, tags, archived,
+        startDate: parseDate(startDate),
+        endDate: parseDate(endDate),
+        projectDates: projectDates ? {
+          deleteMany: {},
+          create: projectDates
+            .filter((pd: any) => pd.label && pd.label.trim() !== '')
+            .map((pd: any) => ({
+              label: pd.label,
+              startDate: parseDate(pd.startDate) || new Date(),
+              endDate: parseDate(pd.endDate) || new Date()
+            }))
+        } : undefined
+      }
+    });
+    res.json(updatedProject);
+  } catch (error) {
+    console.error('UPDATE PROJECT ERROR:', error);
+    res.status(400).json({ error: 'Failed to update project' });
+  }
+});
+
+app.get('/api/projects/:id/documents', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { subPath } = req.query;
+  try {
+    const project = await prisma.project.findUnique({ where: { id: parseInt(id) } });
+    if (!project) return res.status(404).json({ error: 'Project not found' });
+
+    const files = await nextcloud.getDirectoryContents(project.name, subPath as string);
+    res.json(files);
+  } catch (error) {
+    console.error('FETCH DOCUMENTS ERROR:', error);
+    res.status(500).json({ error: 'Failed to fetch documents from Nextcloud' });
+  }
+});
+
+app.get('/api/projects/:id/documents/download', async (req: Request, res: Response) => {
+  const { filePath, download } = req.query;
+  if (!filePath) return res.status(400).json({ error: 'No file path provided' });
+
+  try {
+    const buffer = await nextcloud.getFileContents(String(filePath));
+    const fileName = path.basename(String(filePath));
+    const ext = path.extname(fileName).toLowerCase();
+
+    const mimeTypes: { [key: string]: string } = {
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.png': 'image/png',
+      '.gif': 'image/gif',
+      '.webp': 'image/webp',
+      '.pdf': 'application/pdf',
+      '.txt': 'text/plain',
+      '.csv': 'text/csv',
+      '.mp4': 'video/mp4',
+      '.mp3': 'audio/mpeg',
+      '.zip': 'application/zip'
+    };
+
+    const contentType = mimeTypes[ext] || 'application/octet-stream';
+    const disposition = download === 'true' ? 'attachment' : 'inline';
+    
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', `${disposition}; filename="${fileName}"`);
+    res.send(buffer);
+  } catch (error) {
+    console.error('DOWNLOAD ERROR:', error);
+    res.status(500).json({ error: 'Failed to download file' });
   }
 });
 
 app.post('/api/projects/:id/documents', upload.single('file'), async (req: Request, res: Response) => {
   const { id } = req.params;
+  const { subPath } = req.body;
   const file = req.file;
   if (!file) return res.status(400).json({ error: 'No file uploaded' });
 
@@ -337,17 +664,9 @@ app.post('/api/projects/:id/documents', upload.single('file'), async (req: Reque
     const project = await prisma.project.findUnique({ where: { id: parseInt(id) } });
     if (!project) return res.status(404).json({ error: 'Project not found' });
 
-    const nextcloudPath = await nextcloud.uploadFile(project.name, file.originalname, file.buffer);
+    const nextcloudPath = await nextcloud.uploadFile(project.name, file.originalname, file.buffer, subPath as string);
 
-    const doc = await prisma.document.create({
-      data: {
-        name: file.originalname,
-        url: nextcloudPath,
-        projectId: project.id
-      }
-    });
-
-    res.status(201).json(doc);
+    res.status(201).json({ name: file.originalname, url: nextcloudPath });
   } catch (error: any) {
     console.error('UPLOAD ERROR:', error);
     res.status(500).json({ error: 'Failed to upload to Nextcloud', details: error.message });
@@ -363,8 +682,6 @@ app.delete('/api/projects/:id', async (req: Request, res: Response) => {
     await prisma.booking.deleteMany({ where: { positionId: { in: positionIds } } });
     await prisma.position.deleteMany({ where: { projectId } });
     await prisma.projectDate.deleteMany({ where: { projectId } });
-    await prisma.document.deleteMany({ where: { projectId } });
-    await prisma.link.deleteMany({ where: { projectId } });
     await prisma.projectNeed.deleteMany({ where: { projectId } });
     await prisma.project.delete({ where: { id: projectId } });
     res.status(204).send();
@@ -377,7 +694,7 @@ app.delete('/api/projects/:id', async (req: Request, res: Response) => {
 
 app.post('/api/projects/:id/needs', async (req: Request, res: Response) => {
   const { id } = req.params;
-  const { name, quantity, category, location, fromDate, untilDate } = req.body;
+  const { name, quantity, category, subCategory, location, fromDate, untilDate } = req.body;
   
   const parseDate = (d: any) => {
     if (!d || d === '') return null;
@@ -391,6 +708,7 @@ app.post('/api/projects/:id/needs', async (req: Request, res: Response) => {
         name, 
         quantity: quantity ? parseInt(quantity) : 1,
         category: category || 'General', 
+        subCategory,
         location,
         fromDate: parseDate(fromDate),
         untilDate: parseDate(untilDate),
@@ -406,20 +724,23 @@ app.post('/api/projects/:id/needs', async (req: Request, res: Response) => {
 
 app.put('/api/needs/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
-  const { name, quantity, category, location, fromDate, untilDate } = req.body;
+  const { name, quantity, category, subCategory, location, fromDate, untilDate } = req.body;
   try {
     const updated = await prisma.projectNeed.update({
       where: { id: parseInt(id) },
       data: {
         name, 
         quantity: quantity !== undefined ? parseInt(quantity) : undefined,
-        category, location,
-        fromDate: fromDate ? new Date(fromDate) : null,
-        untilDate: untilDate ? new Date(untilDate) : null,
+        category, 
+        subCategory,
+        location,
+        fromDate: fromDate !== undefined ? (fromDate ? new Date(fromDate) : null) : undefined,
+        untilDate: untilDate !== undefined ? (untilDate ? new Date(untilDate) : null) : undefined,
       }
     });
     res.json(updated);
   } catch (error) {
+    console.error('UPDATE NEED ERROR:', error);
     res.status(400).json({ error: 'Update failed' });
   }
 });
@@ -431,6 +752,51 @@ app.delete('/api/needs/:id', async (req: Request, res: Response) => {
     res.status(204).send();
   } catch (error) {
     res.status(400).json({ error: 'Delete failed' });
+  }
+});
+
+// --- Project Debriefs ---
+
+app.post('/api/projects/:id/debriefs', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { content, category, sentiment, important } = req.body;
+  try {
+    const debrief = await prisma.projectDebrief.create({
+      data: {
+        content,
+        category: category || 'general',
+        sentiment: sentiment || 'neutral',
+        important: important || false,
+        projectId: parseInt(id)
+      }
+    });
+    res.status(201).json(debrief);
+  } catch (error) {
+    res.status(400).json({ error: 'Failed' });
+  }
+});
+
+app.put('/api/debriefs/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { content, category, sentiment, important, resolved } = req.body;
+  try {
+    const updated = await prisma.projectDebrief.update({
+      where: { id: parseInt(id) },
+      data: { content, category, sentiment, important, resolved }
+    });
+    res.json(updated);
+  } catch (error) {
+    res.status(400).json({ error: 'Failed' });
+  }
+});
+
+app.delete('/api/debriefs/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  try {
+    await prisma.projectDebrief.delete({ where: { id: parseInt(id) } });
+    res.status(204).send();
+  } catch (error) {
+    res.status(400).json({ error: 'Failed' });
   }
 });
 

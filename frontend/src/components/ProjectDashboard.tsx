@@ -4,18 +4,20 @@ import {
   Briefcase, Calendar, FolderOpen, Plus, X, Trash2, ArrowUpDown, MapPin, Edit3, Save, 
   ExternalLink, LayoutGrid, List as ListIcon, Filter, Search, Archive, Tag as TagIcon, 
   RotateCcw, FileText, Users as UsersIcon, ShoppingBag, Package, Clock, CheckCircle, 
-  XCircle, Upload, Loader2, Cloud, Minus, ChevronDown, ChevronUp, UserPlus
+  XCircle, Upload, Loader2, Cloud, Minus, ChevronDown, ChevronUp, UserPlus, Check,
+  Image as ImageIcon, FileAudio, FileVideo, Download, Eye, File, Folder, MessageSquare, AlertCircle, CheckSquare, Smile, Frown, HelpCircle, Heart, Star, Truck, ChefHat, IdCard
 } from 'lucide-react';
 import LocationInput from './LocationInput';
 
 interface ProjectDate { id?: number; label: string; startDate: string; endDate: string; }
-interface ProjectNeed { id: number; name: string; quantity: number; category: string; location?: string; fromDate?: string; untilDate?: string; }
+interface ProjectNeed { id: number; name: string; quantity: number; category: string; subCategory?: string; location?: string; fromDate?: string; untilDate?: string; }
+interface ProjectDebrief { id: number; content: string; category: string; sentiment: string; resolved: boolean; important: boolean; createdAt: string; }
 interface Project {
   id: number; name: string; description?: string; status: string; location?: string;
   startDate?: string; endDate?: string; archived: boolean; tags: string[];
-  projectDates: ProjectDate[]; positions: any[]; documents: any[]; links: any[]; needs: ProjectNeed[];
+  projectDates: ProjectDate[]; positions: any[]; documents: any[]; links: any[]; needs: ProjectNeed[]; debriefs: ProjectDebrief[];
 }
-type ProjectTab = 'info' | 'crew' | 'files' | 'needs' | 'assets' | 'schedule';
+type ProjectTab = 'info' | 'crew' | 'files' | 'needs' | 'assets' | 'schedule' | 'debrief';
 
 const AutocompleteInput: React.FC<{
   label: string; placeholder: string; suggestions: string[]; onSelect: (val: string) => void; 
@@ -45,6 +47,10 @@ const AutocompleteInput: React.FC<{
 const ProjectDashboard: React.FC = () => {
   const [projects, setProjects] = useState<Project[]>([]);
   const [allCrew, setAllCrew] = useState<any[]>([]);
+  const [projectFiles, setProjectFiles] = useState<any[]>([]);
+  const [currentPath, setCurrentPath] = useState('');
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -58,13 +64,49 @@ const ProjectDashboard: React.FC = () => {
   const [filterTag, setFilterTag] = useState<string>('All');
   const [searchTerm, setSearchTerm] = useState('');
   const [showArchived, setShowArchived] = useState(false);
-  const [needsSuggestions, setNeedsSuggestions] = useState<{ names: string[], categories: string[] }>({ names: [], categories: [] });
+  const [needsSuggestions, setNeedsSuggestions] = useState<{ names: string[], categories: string[], subCategories: string[] }>({ names: [], categories: [], subCategories: [] });
+  const [globalPhases, setGlobalPhases] = useState<string[]>([]);
   const [isAddingNeed, setIsAddingNeed] = useState(false);
-  const [newNeed, setNewNeed] = useState({ name: '', quantity: 1, category: '', location: '', fromDate: '', untilDate: '' });
+  const [needsViewMode, setNeedsViewMode] = useState<'list' | 'gantt'>('list');
+  const [editingNeedId, setEditingNeedId] = useState<number | null>(null);
+  const [editingNeed, setEditingNeed] = useState<Partial<ProjectNeed>>({});
+  const [newNeed, setNewNeed] = useState({ name: '', quantity: 1, category: '', subCategory: '', location: '', fromDate: '', untilDate: '' });
+  const [newCustomPhase, setNewCustomPhase] = useState<string | null>(null);
+  const [isAddingDebrief, setIsAddingDebrief] = useState(false);
+  const [editingDebriefId, setEditingDebriefId] = useState<number | null>(null);
+  const [tempEditingDebrief, setTempEditingDebrief] = useState<Partial<ProjectDebrief>>({});
+  const [newDebrief, setNewDebrief] = useState({ content: '', category: 'general', sentiment: 'neutral', important: false });
   const initialFormState = { name: '', description: '', status: 'Lead', location: '', startDate: '', endDate: '', tags: [] as string[], projectDates: [] as ProjectDate[] };
+
+  const handleAddDebrief = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!selectedProject || !newDebrief.content) return;
+    try {
+      await axios.post(`http://localhost:3001/api/projects/${selectedProject.id}/debriefs`, newDebrief);
+      setIsAddingDebrief(false); setNewDebrief({ content: '', category: 'general', sentiment: 'neutral', important: false });
+      handleViewDetails(selectedProject.id, true);
+    } catch (error) { alert('Failed.'); }
+  };
+
+  const handleUpdateDebrief = async (id: number, data: any, closeMode = true) => {
+    try {
+      await axios.put(`http://localhost:3001/api/debriefs/${id}`, data);
+      if (closeMode) {
+        setEditingDebriefId(null);
+        setTempEditingDebrief({});
+      }
+      if (selectedProject) handleViewDetails(selectedProject.id, true);
+    } catch (error) { alert('Update failed'); }
+  };
+
+  const handleDeleteDebrief = async (id: number) => {
+    if (!window.confirm('Delete debrief entry?')) return;
+    try {
+      await axios.delete(`http://localhost:3001/api/debriefs/${id}`);
+      if (selectedProject) handleViewDetails(selectedProject.id, true);
+    } catch (error) { alert('Delete failed'); }
+  };
   const [formData, setFormData] = useState(initialFormState);
   const [newTag, setNewTag] = useState('');
-  const DATE_TYPES = ['Pre-Production', 'Travel', 'Build', 'Rehearsal', 'Shoot', 'Event', 'Derig', 'Other (Custom)'];
   const STATUS_OPTIONS = ['All', 'Lead', 'Planning', 'In Progress', 'Completed', 'On Hold'];
 
   const fetchProjects = useCallback(async () => {
@@ -79,15 +121,39 @@ const ProjectDashboard: React.FC = () => {
     try { const res = await axios.get('http://localhost:3001/api/settings/needs/suggestions'); setNeedsSuggestions(res.data); } catch (error) { console.error(error); }
   };
 
+  const fetchPhases = async () => {
+    try { const res = await axios.get('http://localhost:3001/api/settings/phases'); setGlobalPhases(res.data); } catch (error) { console.error(error); }
+  };
+
+  const fetchProjectFiles = useCallback(async (projectId: number, subPath: string = '') => {
+    try {
+      const res = await axios.get(`http://localhost:3001/api/projects/${projectId}/documents`, {
+        params: { subPath }
+      });
+      setProjectFiles(res.data);
+    } catch (error) { console.error('Error fetching project files:', error); }
+  }, []);
+
   useEffect(() => {
     const delayDebounceFn = setTimeout(() => { fetchProjects(); }, 300);
     return () => clearTimeout(delayDebounceFn);
   }, [searchTerm, filterStatus, filterTag, showArchived, fetchProjects]);
 
   useEffect(() => {
+    if (isDetailsOpen && selectedProject && activeTab === 'files') {
+      fetchProjectFiles(selectedProject.id, currentPath);
+    }
+  }, [activeTab, isDetailsOpen, selectedProject, fetchProjectFiles, currentPath]);
+
+  useEffect(() => {
+    if (!isDetailsOpen) setCurrentPath('');
+  }, [isDetailsOpen]);
+
+  useEffect(() => {
     const fetchInit = async () => {
       try { const response = await axios.get('http://localhost:3001/api/crew'); setAllCrew(response.data); } catch (error) { console.error(error); }
       fetchSuggestions();
+      fetchPhases();
     };
     fetchInit();
   }, []);
@@ -137,19 +203,42 @@ const ProjectDashboard: React.FC = () => {
   };
 
   const handleAddNeed = async (e: React.FormEvent) => {
-    e.preventDefault(); if (!selectedProject || !newNeed.name) return;
+    e.preventDefault(); if (!selectedProject) return;
+    if (!newNeed.name) {
+      alert("Please enter a requirement name (e.g. Table).");
+      return;
+    }
+    if (!newNeed.category) {
+      alert("Please assign a category (e.g. Catering).");
+      return;
+    }
+    if (newNeed.fromDate && newNeed.untilDate && newNeed.fromDate > newNeed.untilDate) {
+      alert("Until date cannot be before From date.");
+      return;
+    }
     try {
       await axios.post(`http://localhost:3001/api/projects/${selectedProject.id}/needs`, newNeed);
-      setIsAddingNeed(false); setNewNeed({ name: '', quantity: 1, category: '', location: '', fromDate: '', untilDate: '' });
+      setIsAddingNeed(false); setNewNeed({ name: '', quantity: 1, category: '', subCategory: '', location: '', fromDate: '', untilDate: '' });
       handleViewDetails(selectedProject.id, true); fetchSuggestions();
     } catch (error) { alert('Failed.'); }
+  };
+
+  const handleUpdateNeed = async (id: number, data: any) => {
+    if (data.fromDate && data.untilDate && data.fromDate > data.untilDate) {
+      alert("Until date cannot be before From date");
+      return;
+    }
+    try {
+      await axios.put(`http://localhost:3001/api/needs/${id}`, data);
+      setEditingNeedId(null);
+      if (selectedProject) handleViewDetails(selectedProject.id, true);
+    } catch (error) { alert('Update failed'); }
   };
 
   const handleAdjustNeedDate = async (need: ProjectNeed, field: 'fromDate' | 'untilDate', days: number) => {
     const currentStr = (need as any)[field];
     let current: Date;
     if (currentStr) {
-      // Split to avoid timezone shift
       const [y, m, d] = currentStr.split('T')[0].split('-').map(Number);
       current = new Date(y, m - 1, d);
     } else {
@@ -157,11 +246,28 @@ const ProjectDashboard: React.FC = () => {
     }
     current.setDate(current.getDate() + days);
     
-    // Format back to YYYY-MM-DD
     const newDateStr = `${current.getFullYear()}-${String(current.getMonth() + 1).padStart(2, '0')}-${String(current.getDate()).padStart(2, '0')}`;
     
+    const otherField = field === 'fromDate' ? 'untilDate' : 'fromDate';
+    const otherValue = (need as any)[otherField];
+
+    if (otherValue) {
+      const otherDate = otherValue.split('T')[0];
+      if (field === 'fromDate' && newDateStr > otherDate) {
+        alert("From date cannot be after Until date");
+        return;
+      }
+      if (field === 'untilDate' && newDateStr < otherDate) {
+        alert("Until date cannot be before From date");
+        return;
+      }
+    }
+
     try {
-      await axios.put(`http://localhost:3001/api/needs/${need.id}`, { [field]: newDateStr });
+      await axios.put(`http://localhost:3001/api/needs/${need.id}`, { 
+        [field]: newDateStr,
+        [otherField]: otherValue ? otherValue.split('T')[0] : null 
+      });
       if (selectedProject) handleViewDetails(selectedProject.id, true);
     } catch (error) { alert('Failed.'); }
   };
@@ -171,15 +277,18 @@ const ProjectDashboard: React.FC = () => {
     try { await axios.delete(`http://localhost:3001/api/needs/${id}`); if (selectedProject) handleViewDetails(selectedProject.id, true); } catch (error) { alert('Failed.'); }
   };
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!selectedProject || !e.target.files?.[0]) return;
-    const file = e.target.files[0];
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement> | null, droppedFile?: File) => {
+    if (!selectedProject) return;
+    const file = droppedFile || (e?.target.files ? e.target.files[0] : null);
+    if (!file) return;
+
     const uploadFormData = new FormData();
     uploadFormData.append('file', file);
+    uploadFormData.append('subPath', currentPath);
     setUploading(true);
     try {
       await axios.post(`http://localhost:3001/api/projects/${selectedProject.id}/documents`, uploadFormData, { headers: { 'Content-Type': 'multipart/form-data' } });
-      handleViewDetails(selectedProject.id, true);
+      fetchProjectFiles(selectedProject.id, currentPath);
     } catch (error: any) { alert("Upload failed"); } finally { setUploading(false); }
   };
 
@@ -208,6 +317,33 @@ const ProjectDashboard: React.FC = () => {
   });
   const formatDate = (dateStr?: string) => dateStr ? new Date(dateStr).toLocaleDateString() : 'TBD';
 
+  const getProjectTimelineInsights = (project: Project) => {
+    const now = new Date();
+    const todayStr = now.toISOString().split('T')[0];
+    
+    let currentPhase = null;
+    const milestones: { label: string, date: string }[] = [];
+
+    project.projectDates.forEach(pd => {
+      const start = pd.startDate.split('T')[0];
+      const end = pd.endDate.split('T')[0];
+      
+      if (todayStr >= start && todayStr <= end) {
+        currentPhase = pd.label;
+      }
+
+      const lowerLabel = pd.label.toLowerCase();
+      if (['show', 'production', 'deadline'].includes(lowerLabel)) {
+        milestones.push({ 
+          label: pd.label, 
+          date: new Date(pd.startDate).toLocaleDateString(undefined, { day: '2-digit', month: 'short' }) 
+        });
+      }
+    });
+
+    return { currentPhase, milestones };
+  };
+
   return (
     <div className="space-y-6 font-sans">
       <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4">
@@ -229,9 +365,24 @@ const ProjectDashboard: React.FC = () => {
               <div className="flex-1 min-w-0">{isEditMode ? <input className="text-xl sm:text-2xl font-black text-gray-800 w-full border-b-2 border-blue-400 outline-none bg-transparent py-1 uppercase tracking-tight" value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} /> : <div className="flex flex-col gap-1 min-w-0"><h3 className="text-xl sm:text-3xl font-black text-gray-900 flex flex-wrap items-center gap-2 sm:gap-4 tracking-tight uppercase truncate">{selectedProject.name} <span className={`text-[9px] sm:text-[10px] px-2 sm:px-3 py-0.5 sm:py-1 rounded-full uppercase tracking-[0.2em] font-black border whitespace-nowrap ${selectedProject.status === 'Lead' ? 'bg-purple-50 text-purple-600 border-purple-100' : selectedProject.status === 'In Progress' ? 'bg-green-50 text-green-600 border-green-100' : 'bg-blue-50 text-blue-600 border-blue-100'}`}>{selectedProject.status}</span></h3></div>}</div>
               <div className="flex items-center gap-2 sm:gap-4 ml-4 shrink-0">{!isEditMode && <button onClick={() => setIsEditMode(true)} className="p-2 sm:p-2.5 text-blue-600 hover:bg-blue-50 rounded-2xl transition-all duration-300 shadow-sm border border-blue-100/50"><Edit3 size={18} /></button>}<button onClick={() => setIsDetailsOpen(false)} className="p-2 sm:p-2.5 text-gray-400 hover:bg-gray-100 rounded-2xl transition-all duration-300 border border-gray-100"><X size={20} /></button></div>
             </div>
-            <div className="flex border-b border-gray-100 bg-white sticky top-0 z-20 overflow-x-auto no-scrollbar px-2 sm:px-4 shrink-0">
-              {[ { id: 'info', label: 'Overview', icon: <FileText size={18} /> }, { id: 'crew', label: 'Crewing', icon: <UsersIcon size={18} /> }, { id: 'files', label: 'Documents', icon: <Cloud size={18} /> }, { id: 'needs', label: 'Needs', icon: <ShoppingBag size={18} /> }, { id: 'assets', label: 'Assets', icon: <Package size={18} /> }, { id: 'schedule', label: 'Schedule', icon: <Calendar size={18} /> } ].map(tab => (
-                <button key={tab.id} onClick={() => { setActiveTab(tab.id as ProjectTab); setIsEditMode(false); }} className={`flex items-center gap-2 sm:gap-3 px-4 sm:px-8 py-4 sm:py-6 text-[9px] sm:text-[10px] font-black uppercase tracking-[0.2em] transition-all border-b-4 whitespace-nowrap ${activeTab === tab.id ? 'border-blue-600 text-blue-600 bg-blue-50/20' : 'border-transparent text-gray-400 hover:text-gray-700 hover:bg-gray-50'}`}>{React.cloneElement(tab.icon as React.ReactElement, { size: 18 })}<span className="hidden xs:inline">{tab.label}</span><span className="xs:hidden">{tab.label.split(' ')[0]}</span></button>
+            <div className="flex border-b border-gray-100 bg-white sticky top-0 z-20 overflow-x-auto no-scrollbar px-2 sm:px-4 shrink-0 shadow-sm">
+              {[ 
+                { id: 'info', label: 'Overview', icon: <FileText size={18} /> }, 
+                { id: 'schedule', label: 'Schedule', icon: <Calendar size={18} /> },
+                { id: 'debrief', label: 'Debrief', icon: <MessageSquare size={18} /> },
+                { id: 'crew', label: 'Crewing', icon: <UsersIcon size={18} /> }, 
+                { id: 'files', label: 'Documents', icon: <Cloud size={18} /> }, 
+                { id: 'needs', label: 'Needs', icon: <ShoppingBag size={18} /> }, 
+                { id: 'assets', label: 'Assets', icon: <Package size={18} /> }
+              ].map(tab => (
+                <button 
+                  key={tab.id} 
+                  onClick={() => { setActiveTab(tab.id as ProjectTab); setIsEditMode(false); }} 
+                  className={`flex items-center gap-2 sm:gap-3 px-4 sm:px-6 py-4 sm:py-6 text-[9px] sm:text-[10px] font-black uppercase tracking-[0.2em] transition-all border-b-4 whitespace-nowrap ${activeTab === tab.id ? 'border-blue-600 text-blue-600 bg-blue-50/20' : 'border-transparent text-gray-400 hover:text-gray-700 hover:bg-gray-50'}`}
+                >
+                  {tab.icon}
+                  <span className="">{tab.label}</span>
+                </button>
               ))}
             </div>
             <div className="p-6 sm:p-10 overflow-y-auto flex-1 bg-white">
@@ -253,7 +404,13 @@ const ProjectDashboard: React.FC = () => {
                 <div className="space-y-8 animate-in fade-in duration-300">
                   <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-blue-50/30 p-8 rounded-[2rem] border border-blue-100/50 shadow-inner gap-6">
                     <div className="flex items-center gap-4"><div className="p-3 bg-blue-600 text-white rounded-2xl shadow-lg"><ShoppingBag size={24} /></div><div><h4 className="font-black text-blue-900 uppercase tracking-widest text-sm">PRODUCTION REQUIREMENTS</h4><p className="text-[10px] text-blue-700/60 font-black uppercase tracking-widest mt-1">LOGISTICS, INFRASTRUCTURE & SPECIAL NEEDS</p></div></div>
-                    <button onClick={() => { setNewNeed({ name: '', quantity: 1, category: '', location: selectedProject.location || '', fromDate: selectedProject.startDate ? selectedProject.startDate.split('T')[0] : '', untilDate: selectedProject.endDate ? selectedProject.endDate.split('T')[0] : '' }); setIsAddingNeed(!isAddingNeed); }} className="bg-blue-600 text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-3 hover:bg-blue-700 transition shadow-xl shadow-blue-100">{isAddingNeed ? <X size={16} /> : <Plus size={16} />} {isAddingNeed ? 'Cancel Entry' : 'Add Requirement'}</button>
+                    <div className="flex items-center gap-3">
+                      <div className="flex bg-white/50 border border-blue-100 rounded-xl p-1 shadow-sm mr-4">
+                        <button onClick={() => setNeedsViewMode('list')} className={`p-2 rounded-lg transition-all ${needsViewMode === 'list' ? 'bg-blue-600 text-white shadow-md' : 'text-blue-400 hover:text-blue-600'}`} title="List View"><ListIcon size={18} /></button>
+                        <button onClick={() => setNeedsViewMode('gantt')} className={`p-2 rounded-lg transition-all ${needsViewMode === 'gantt' ? 'bg-blue-600 text-white shadow-md' : 'text-blue-400 hover:text-blue-600'}`} title="Timeline View"><ArrowUpDown size={18} className="rotate-90" /></button>
+                      </div>
+                      <button onClick={() => { setNewNeed({ name: '', quantity: 1, category: '', subCategory: '', location: selectedProject.location || '', fromDate: selectedProject.startDate ? selectedProject.startDate.split('T')[0] : '', untilDate: selectedProject.endDate ? selectedProject.endDate.split('T')[0] : '' }); setIsAddingNeed(!isAddingNeed); }} className="bg-blue-600 text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-3 hover:bg-blue-700 transition shadow-xl shadow-blue-100">{isAddingNeed ? <X size={16} /> : <Plus size={16} />} {isAddingNeed ? 'Cancel Entry' : 'Add Requirement'}</button>
+                    </div>
                   </div>
                   {isAddingNeed && (
                     <form onSubmit={handleAddNeed} className="p-8 bg-gray-50 border border-gray-100 rounded-[2.5rem] shadow-sm animate-in zoom-in-95 duration-200">
@@ -265,7 +422,10 @@ const ProjectDashboard: React.FC = () => {
                           </div>
                           <AutocompleteInput label="Requirement" placeholder="e.g. Table" suggestions={needsSuggestions.names} icon={<ShoppingBag size={12} />} value={newNeed.name} onChange={v => setNewNeed({...newNeed, name: v})} onSelect={v => setNewNeed({...newNeed, name: v})} />
                         </div>
-                        <AutocompleteInput label="Category" placeholder="e.g. Catering" suggestions={needsSuggestions.categories} icon={<TagIcon size={12} />} value={newNeed.category} onChange={v => setNewNeed({...newNeed, category: v})} onSelect={v => setNewNeed({...newNeed, category: v})} />
+                        <div className="flex gap-4 lg:col-span-1">
+                          <AutocompleteInput label="Category" placeholder="e.g. Catering" suggestions={needsSuggestions.categories} icon={<TagIcon size={12} />} value={newNeed.category} onChange={v => setNewNeed({...newNeed, category: v})} onSelect={v => setNewNeed({...newNeed, category: v})} />
+                          <AutocompleteInput label="Sub-Category" placeholder="e.g. Cold" suggestions={needsSuggestions.subCategories} icon={<Filter size={12} />} value={newNeed.subCategory || ''} onChange={v => setNewNeed({...newNeed, subCategory: v})} onSelect={v => setNewNeed({...newNeed, subCategory: v})} />
+                        </div>
                         <div className="space-y-1 relative flex-1">
                           <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1 flex items-center gap-1.5"><MapPin size={12} /> Delivery Point</label>
                           <input className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 font-bold uppercase shadow-sm" value={newNeed.location} onChange={e => setNewNeed({...newNeed, location: e.target.value})} />
@@ -282,70 +442,306 @@ const ProjectDashboard: React.FC = () => {
                       </div>
                     </form>
                   )}
-                  <div className="space-y-12">
-                    {Object.entries(selectedProject.needs.reduce((acc: any, need) => { const cat = need.category || 'General'; if (!acc[cat]) acc[cat] = []; acc[cat].push(need); return acc; }, {})).map(([category, needs]: [string, any]) => (
-                      <div key={category} className="space-y-4">
-                        <h5 className="flex items-center gap-3 text-xs font-black text-gray-400 uppercase tracking-[0.3em] border-l-4 border-blue-600 pl-4 ml-2">{category}</h5>
-                        <div className="grid grid-cols-1 gap-3">
-                          {needs.map((need: ProjectNeed) => (
-                            <div key={need.id} className="flex flex-col lg:flex-row lg:items-center justify-between p-6 bg-white border border-gray-100 rounded-3xl shadow-sm hover:shadow-md transition group">
-                              <div className="flex items-center gap-6 flex-1 min-w-0">
-                                <div className="p-3 bg-gray-50 text-gray-400 rounded-2xl group-hover:bg-blue-50 group-hover:text-blue-600 transition-colors flex items-center justify-center min-w-[3.5rem]">
-                                  {need.quantity > 1 ? <span className="text-lg font-black">{need.quantity}</span> : <ShoppingBag size={20} />}
+                  {needsViewMode === 'list' ? (
+                    <div className="space-y-12">
+                      {Object.entries(selectedProject.needs.reduce((acc: any, need) => { 
+                        const cat = need.category || 'General'; 
+                        const sub = need.subCategory || '';
+                        if (!acc[cat]) acc[cat] = {}; 
+                        if (!acc[cat][sub]) acc[cat][sub] = [];
+                        acc[cat][sub].push(need); 
+                        return acc; 
+                      }, {}))
+                      .sort(([a], [b]) => a.localeCompare(b))
+                      .map(([category, subGroups]: [string, any]) => (
+                        <div key={category} className="space-y-6">
+                          <h5 className="flex items-center gap-3 text-xs font-black text-blue-900 uppercase tracking-[0.3em] border-l-4 border-blue-600 pl-4 ml-2 bg-blue-50/50 py-2 rounded-r-xl">{category}</h5>
+                          <div className="space-y-8 ml-6 border-l border-gray-100 pl-6">
+                            {Object.entries(subGroups)
+                              .sort(([a], [b]) => {
+                                if (a === '') return -1;
+                                if (b === '') return 1;
+                                return a.localeCompare(b);
+                              })
+                              .map(([subCategory, needs]: [string, any]) => (
+                                <div key={subCategory} className="space-y-4">
+                                  {subCategory !== '' && <h6 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] flex items-center gap-2"><Filter size={10} /> {subCategory}</h6>}
+                                  <div className="grid grid-cols-1 gap-3">
+                                    {needs.map((need: ProjectNeed) => (
+                                      <div key={need.id} className={`flex flex-col lg:flex-row lg:items-center justify-between p-6 bg-white border rounded-3xl shadow-sm hover:shadow-md transition group ${editingNeedId === need.id ? 'border-blue-400 ring-2 ring-blue-50' : 'border-gray-100'}`}>
+                                        {editingNeedId === need.id ? (
+                                          <div className="flex-1 grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+                                            <div className="md:col-span-1 flex gap-2">
+                                              <div className="w-16 shrink-0"><label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">QTY</label><input type="number" className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.quantity} onChange={e => setEditingNeed({...editingNeed, quantity: parseInt(e.target.value)})} /></div>
+                                              <div className="flex-1"><label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">NAME</label><input className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.name} onChange={e => setEditingNeed({...editingNeed, name: e.target.value})} /></div>
+                                            </div>
+                                            <div className="md:col-span-1"><label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">CATEGORY</label><input className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.category} onChange={e => setEditingNeed({...editingNeed, category: e.target.value})} /></div>
+                                            <div className="md:col-span-1"><label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">SUB-CAT</label><input className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.subCategory} onChange={e => setEditingNeed({...editingNeed, subCategory: e.target.value})} /></div>
+                                            <div className="md:col-span-1 flex justify-end gap-2">
+                                              <button onClick={() => setEditingNeedId(null)} className="p-2 text-gray-400 hover:text-gray-600 transition"><X size={18} /></button>
+                                              <button onClick={() => handleUpdateNeed(need.id, editingNeed)} className="p-2 bg-blue-600 text-white rounded-lg shadow-md hover:bg-blue-700 transition"><Save size={18} /></button>
+                                            </div>
+                                          </div>
+                                        ) : (
+                                          <>
+                                            <div className="flex items-center gap-6 flex-1 min-w-0">
+                                              <div className="p-3 bg-gray-50 text-gray-400 rounded-2xl group-hover:bg-blue-50 group-hover:text-blue-600 transition-colors flex items-center justify-center min-w-[3.5rem]">
+                                                {need.quantity > 1 ? <span className="text-lg font-black">{need.quantity}</span> : <ShoppingBag size={20} />}
+                                              </div>
+                                              <div className="min-w-0">
+                                                <div className="text-sm font-black text-gray-900 uppercase tracking-tight truncate">{need.name} {need.quantity > 1 && <span className="text-gray-400 font-bold ml-1">x{need.quantity}</span>}</div>
+                                                <div className="flex items-center gap-3 text-[10px] text-gray-400 font-bold mt-1 uppercase tracking-tighter"><MapPin size={10} className="text-red-300" /> {need.location || 'Location TBD'}</div>
+                                              </div>
+                                            </div>
+                                            <div className="flex flex-wrap items-center gap-4 mt-4 lg:mt-0 lg:ml-6 shrink-0">
+                                              <div className="flex items-center gap-2 bg-gray-50/50 px-4 py-2 rounded-2xl border border-gray-100 shadow-inner">
+                                                <span className="text-[8px] font-black text-gray-300 uppercase tracking-widest mr-2">FROM</span>
+                                                <button onClick={() => handleAdjustNeedDate(need, 'fromDate', -1)} className="p-1 hover:text-blue-600 transition"><Minus size={14} /></button>
+                                                <span className="text-[10px] font-black text-gray-700 w-16 text-center">{need.fromDate ? new Date(need.fromDate).toLocaleDateString(undefined, {day:'2-digit', month:'2-digit'}) : '—'}</span>
+                                                <button onClick={() => handleAdjustNeedDate(need, 'fromDate', 1)} className="p-1 hover:text-blue-600 transition"><Plus size={14} /></button>
+                                              </div>
+                                              <div className="flex items-center gap-2 bg-gray-50/50 px-4 py-2 rounded-2xl border border-gray-100 shadow-inner">
+                                                <span className="text-[8px] font-black text-gray-300 uppercase tracking-widest mr-2">UNTIL</span>
+                                                <button onClick={() => handleAdjustNeedDate(need, 'untilDate', -1)} className="p-1 hover:text-blue-600 transition"><Minus size={14} /></button>
+                                                <span className="text-[10px] font-black text-gray-700 w-16 text-center">{need.untilDate ? new Date(need.untilDate).toLocaleDateString(undefined, {day:'2-digit', month:'2-digit'}) : '—'}</span>
+                                                <button onClick={() => handleAdjustNeedDate(need, 'untilDate', 1)} className="p-1 hover:text-blue-600 transition"><Plus size={14} /></button>
+                                              </div>
+                                              <div className="flex items-center gap-1 ml-2">
+                                                <button onClick={() => { setEditingNeedId(need.id); setEditingNeed(need); }} className="p-2 text-gray-300 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition"><Edit3 size={18} /></button>
+                                                <button onClick={() => handleDeleteNeed(need.id)} className="p-2 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-xl transition"><Trash2 size={18} /></button>
+                                              </div>
+                                            </div>
+                                          </>
+                                        )}
+                                      </div>
+                                    ))}
+                                  </div>
                                 </div>
-                                <div className="min-w-0">
-                                  <div className="text-sm font-black text-gray-900 uppercase tracking-tight truncate">{need.name} {need.quantity > 1 && <span className="text-gray-400 font-bold ml-1">x{need.quantity}</span>}</div>
-                                  <div className="flex items-center gap-3 text-[10px] text-gray-400 font-bold mt-1 uppercase tracking-tighter"><MapPin size={10} className="text-red-300" /> {need.location || 'Location TBD'}</div>
-                                </div>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-4 mt-4 lg:mt-0 lg:ml-6 shrink-0">
-                                <div className="flex items-center gap-2 bg-gray-50/50 px-4 py-2 rounded-2xl border border-gray-100 shadow-inner">
-                                  <span className="text-[8px] font-black text-gray-300 uppercase tracking-widest mr-2">FROM</span>
-                                  <button onClick={() => handleAdjustNeedDate(need, 'fromDate', -1)} className="p-1 hover:text-blue-600 transition"><Minus size={14} /></button>
-                                  <span className="text-[10px] font-black text-gray-700 w-16 text-center">{need.fromDate ? new Date(need.fromDate).toLocaleDateString(undefined, {day:'2-digit', month:'2-digit'}) : '—'}</span>
-                                  <button onClick={() => handleAdjustNeedDate(need, 'fromDate', 1)} className="p-1 hover:text-blue-600 transition"><Plus size={14} /></button>
-                                </div>
-                                <div className="flex items-center gap-2 bg-gray-50/50 px-4 py-2 rounded-2xl border border-gray-100 shadow-inner">
-                                  <span className="text-[8px] font-black text-gray-300 uppercase tracking-widest mr-2">UNTIL</span>
-                                  <button onClick={() => handleAdjustNeedDate(need, 'untilDate', -1)} className="p-1 hover:text-blue-600 transition"><Minus size={14} /></button>
-                                  <span className="text-[10px] font-black text-gray-700 w-16 text-center">{need.untilDate ? new Date(need.untilDate).toLocaleDateString(undefined, {day:'2-digit', month:'2-digit'}) : '—'}</span>
-                                  <button onClick={() => handleAdjustNeedDate(need, 'untilDate', 1)} className="p-1 hover:text-blue-600 transition"><Plus size={14} /></button>
-                                </div>
-                                <button onClick={() => handleDeleteNeed(need.id)} className="p-3 text-gray-200 hover:text-red-500 hover:bg-red-50 rounded-2xl transition ml-2"><Trash2 size={20} /></button>
-                              </div>
-                            </div>
-                          ))}
+                              ))}
+                          </div>
                         </div>
+                      ))}
+                      {selectedProject.needs.length === 0 && !isAddingNeed && <div className="p-32 text-center bg-gray-50/30 rounded-[3rem] border-4 border-dashed border-gray-100"><ShoppingBag size={48} className="mx-auto mb-4 text-gray-200 opacity-20" /><h5 className="font-black text-gray-300 uppercase tracking-[0.3em] text-xs">No project requirements defined yet</h5><button onClick={() => setIsAddingNeed(true)} className="mt-6 text-blue-600 text-[10px] font-black uppercase tracking-widest hover:underline">+ ADD FIRST REQUIREMENT</button></div>}
+                    </div>
+                  ) : (
+                    <div className="bg-gray-50/50 p-6 sm:p-10 rounded-[2.5rem] border border-gray-100 overflow-x-auto shadow-inner min-h-[500px]">
+                      <div className="min-w-[800px] space-y-8">
+                        <div className="flex gap-4 mb-4">
+                          <div className="w-48 shrink-0" />
+                          <div className="flex-1 flex border-b border-gray-200 pb-2">
+                            {Array.from({ length: 14 }).map((_, i) => {
+                              const baseDate = selectedProject.startDate ? new Date(selectedProject.startDate) : new Date();
+                              const d = new Date(baseDate); d.setDate(d.getDate() + i - 2);
+                              return (
+                                <div key={i} className="flex-1 text-center border-r border-gray-100 last:border-none">
+                                  <div className="text-[8px] font-black text-gray-400 uppercase tracking-widest">{d.toLocaleDateString(undefined, { weekday: 'short' })}</div>
+                                  <div className="text-[10px] font-black text-gray-900">{d.getDate()}</div>
+                                  <div className="text-[7px] font-black text-gray-400 uppercase">{d.toLocaleDateString(undefined, { month: 'short' })}</div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        {Object.entries(selectedProject.needs.reduce((acc: any, need) => {
+                          const cat = need.category || 'General';
+                          if (!acc[cat]) acc[cat] = [];
+                          acc[cat].push(need);
+                          return acc;
+                        }, {})).map(([cat, needs]: [string, any]) => (
+                          <div key={cat} className="space-y-4">
+                            <div className="flex items-center gap-3 text-[9px] font-black text-blue-600 uppercase tracking-widest border-b border-blue-100/50 pb-2">{cat}</div>
+                            {needs.map((need: ProjectNeed) => {
+                              const baseDate = selectedProject.startDate ? new Date(selectedProject.startDate) : new Date();
+                              const timelineStart = new Date(baseDate); timelineStart.setDate(timelineStart.getDate() - 2);
+                              
+                              const start = need.fromDate ? new Date(need.fromDate) : null;
+                              const end = need.untilDate ? new Date(need.untilDate) : start;
+                              if (!start) return null;
+                              
+                              const diffStart = (start.getTime() - timelineStart.getTime()) / (1000 * 60 * 60 * 24);
+                              const diffEnd = end ? ((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1 : 1;
+                              
+                              const leftPos = (diffStart / 14) * 100;
+                              const widthPos = (diffEnd / 14) * 100;
+
+                              if (leftPos + widthPos < 0 || leftPos > 100) return null;
+
+                              return (
+                                <div key={need.id} className="flex gap-4 items-center">
+                                  <div className="w-48 shrink-0 truncate text-[10px] font-black uppercase text-gray-700 tracking-tight">{need.name}</div>
+                                  <div className="flex-1 h-8 bg-white/30 rounded-lg relative flex items-center shadow-inner overflow-hidden border border-gray-50">
+                                    <div className="absolute h-6 bg-blue-600/80 rounded-md shadow-lg border border-blue-400/30 flex items-center px-3 transition-all" style={{ left: `${Math.max(0, leftPos)}%`, width: `${Math.min(100 - Math.max(0, leftPos), widthPos)}%` }}>
+                                      <span className="text-[8px] font-black text-white uppercase truncate">{need.quantity > 1 ? `${need.quantity}x ` : ''}{need.name}</span>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                    {selectedProject.needs.length === 0 && !isAddingNeed && <div className="p-32 text-center bg-gray-50/30 rounded-[3rem] border-4 border-dashed border-gray-100"><ShoppingBag size={48} className="mx-auto mb-4 text-gray-200 opacity-20" /><h5 className="font-black text-gray-300 uppercase tracking-[0.3em] text-xs">No project requirements defined yet</h5><button onClick={() => setIsAddingNeed(true)} className="mt-6 text-blue-600 text-[10px] font-black uppercase tracking-widest hover:underline">+ ADD FIRST REQUIREMENT</button></div>}
-                  </div>
+                    </div>
+                  )}
                 </div>
               )}
               {activeTab === 'files' && (
-                <div className="space-y-8 animate-in fade-in duration-300">
-                  <div className="flex justify-between items-center bg-gray-50/50 p-8 rounded-[2rem] border border-gray-100 shadow-inner">
-                    <div><h4 className="font-black text-gray-900 uppercase tracking-widest text-sm">Nextcloud Repository</h4><p className="text-xs text-gray-500 font-medium mt-1 uppercase tracking-tighter">Project: {selectedProject.name.replace(/[^a-z0-9]/gi, '_').toLowerCase()}</p></div>
+                <div 
+                  className={`space-y-8 animate-in fade-in duration-300 relative transition-all ${isDragging ? 'scale-[0.99] opacity-70' : ''}`}
+                  onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+                  onDragLeave={() => setIsDragging(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDragging(false);
+                    const file = e.dataTransfer.files[0];
+                    if (file) handleFileUpload(null, file);
+                  }}
+                >
+                  {isDragging && (
+                    <div className="absolute inset-0 z-[100] border-4 border-dashed border-blue-500 rounded-[3rem] bg-blue-50/50 flex items-center justify-center backdrop-blur-sm animate-in zoom-in duration-200">
+                      <div className="text-center">
+                        <Upload size={48} className="mx-auto text-blue-600 mb-4 animate-bounce" />
+                        <h3 className="text-xl font-black text-blue-900 uppercase tracking-widest">Drop to Upload</h3>
+                        <p className="text-sm font-bold text-blue-600/70 uppercase tracking-tighter">Releasing will upload to the current folder</p>
+                      </div>
+                    </div>
+                  )}
+                  <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-gray-50/50 p-8 rounded-[2rem] border border-gray-100 shadow-inner gap-6">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-3">
+                        <h4 className="font-black text-blue-600 uppercase tracking-widest text-sm">Nextcloud Explorer</h4>
+                        {currentPath && (
+                          <button 
+                            onClick={() => {
+                              const parts = currentPath.split('/').filter(p => p);
+                              parts.pop();
+                              setCurrentPath(parts.length > 0 ? '/' + parts.join('/') : '');
+                            }}
+                            className="bg-white border border-gray-200 px-3 py-1 rounded-xl text-[9px] font-black text-gray-500 hover:text-blue-600 transition flex items-center gap-2 shadow-sm"
+                          >
+                            <RotateCcw size={10} /> Back
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[10px] text-gray-400 font-black uppercase tracking-widest">
+                        Path: <span className="text-gray-600">/ck-projectmanagement/projects/{selectedProject.name.replace(/[^a-z0-9]/gi, '_').toLowerCase()}{currentPath}</span>
+                      </p>
+                    </div>
                     <label className={`cursor-pointer bg-blue-600 text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-3 hover:bg-blue-700 transition shadow-xl shadow-blue-100 ${uploading ? 'opacity-50 pointer-events-none' : ''}`}>
                       {uploading ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
-                      {uploading ? 'Processing...' : 'Upload to Project Folder'}
+                      {uploading ? 'Processing...' : 'Upload here'}
                       <input type="file" className="hidden" onChange={handleFileUpload} disabled={uploading} />
                     </label>
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {selectedProject.documents.map(doc => (
-                      <div key={doc.id} className="flex items-center justify-between p-6 bg-white border border-gray-100 rounded-3xl hover:border-blue-400 transition-all duration-300 group shadow-sm hover:shadow-md">
-                        <div className="flex items-center gap-4 overflow-hidden">
-                          <div className="p-3 bg-blue-50 text-blue-600 rounded-2xl group-hover:bg-blue-600 group-hover:text-white transition-colors duration-300 shadow-sm"><FileText size={24} /></div>
-                          <div className="overflow-hidden">
-                            <div className="text-sm font-black text-gray-900 truncate uppercase tracking-tight">{doc.name}</div>
-                            <div className="text-[10px] text-gray-400 font-bold uppercase tracking-tighter mt-0.5">Path: {doc.url}</div>
-                          </div>
+                  
+                  <div className="bg-white border border-gray-100 rounded-[2.5rem] overflow-hidden shadow-sm">
+                    <table className="w-full text-left border-collapse table-auto">
+                      <thead className="bg-gray-50 text-[9px] font-black text-gray-400 uppercase tracking-[0.3em] border-b border-gray-100">
+                        <tr>
+                          <th className="px-8 py-5">Item Identity</th>
+                          <th className="px-6 py-5">Metadata</th>
+                          <th className="px-6 py-5">Modified</th>
+                          <th className="px-8 py-5 text-right whitespace-nowrap">Operations</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-50">
+                        {projectFiles.map((file, i) => {
+                          const isFile = file.type === 'file';
+                          const isImage = isFile && /\.(jpg|jpeg|png|webp|gif)$/i.test(file.basename);
+                          const downloadUrl = isFile ? `http://localhost:3001/api/projects/${selectedProject.id}/documents/download?filePath=${encodeURIComponent(file.filename)}` : '#';
+                          const forceDownloadUrl = downloadUrl + '&download=true';
+
+                          const getFileIcon = (fileItem: any) => {
+                            if (fileItem.type === 'directory') return <Folder size={18} className="text-blue-400" />;
+                            const ext = fileItem.basename.split('.').pop()?.toLowerCase();
+                            if (['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext!)) return <ImageIcon size={18} className="text-orange-400" />;
+                            if (['pdf'].includes(ext!)) return <FileText size={18} className="text-red-400" />;
+                            if (['mp4', 'mov', 'avi'].includes(ext!)) return <FileVideo size={18} className="text-purple-400" />;
+                            if (['mp3', 'wav'].includes(ext!)) return <FileAudio size={18} className="text-blue-400" />;
+                            if (['zip', 'rar', '7z'].includes(ext!)) return <Package size={18} className="text-amber-600" />;
+                            return <File size={18} className="text-gray-400" />;
+                          };
+
+                          const enterFolder = () => {
+                            const projectRoot = `/ck-projectmanagement/projects/${selectedProject.name.replace(/[^a-z0-9]/gi, '_').toLowerCase()}`;
+                            const relativePath = file.filename.split(projectRoot)[1] || '';
+                            setCurrentPath(relativePath);
+                          };
+
+                          return (
+                            <tr key={i} className={`hover:bg-blue-50/10 transition-colors group ${!isFile ? 'cursor-pointer' : ''}`} onClick={() => !isFile && enterFolder()}>
+                              <td className="px-8 py-5 max-w-md">
+                                <div className="flex items-center gap-4">
+                                  <div className="p-2 bg-gray-50 rounded-xl group-hover:bg-white transition-colors border border-transparent group-hover:border-gray-100 shrink-0">
+                                    {getFileIcon(file)}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className={`text-sm font-black uppercase tracking-tight truncate ${isFile ? 'text-gray-900' : 'text-blue-600 font-black'}`}>
+                                      {file.basename}
+                                      {!isFile && <span className="ml-2 opacity-0 group-hover:opacity-100 text-[8px] text-blue-400 tracking-widest transition-opacity">→ ENTER FOLDER</span>}
+                                    </div>
+                                    <div className="text-[9px] text-gray-400 font-bold uppercase truncate max-w-[300px]">{file.filename}</div>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="px-6 py-5 max-w-[150px]">
+                                {isFile ? (
+                                  <>
+                                    <div className="text-[10px] font-black text-gray-500 uppercase">{(file.size / 1024 / 1024).toFixed(2)} MB</div>
+                                    <div className="text-[8px] font-bold text-gray-300 uppercase tracking-widest truncate" title={file.mime}>
+                                      {file.mime?.includes('wordprocessingml') ? 'DOCX Document' : (file.mime || 'Binary')}
+                                    </div>
+                                  </>
+                                ) : (
+                                  <div className="text-[8px] font-black text-blue-400 uppercase tracking-widest italic">Directory</div>
+                                )}
+                              </td>
+                              <td className="px-6 py-5 text-[10px] font-bold text-gray-400 whitespace-nowrap">
+                                {new Date(file.lastmod).toLocaleString()}
+                              </td>
+                              <td className="px-8 py-5 text-right relative whitespace-nowrap min-w-[120px]">
+                                <div className="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-all">
+                                  {isImage && (
+                                    <button 
+                                      className="p-2.5 bg-white border border-gray-100 rounded-xl text-blue-600 shadow-sm hover:shadow-md transition" 
+                                      onMouseEnter={() => setPreviewUrl(downloadUrl)}
+                                      onMouseLeave={() => setPreviewUrl(null)}
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <Eye size={18} />
+                                    </button>
+                                  )}
+                                  {isFile && (
+                                    <a 
+                                      href={forceDownloadUrl} 
+                                      download={file.basename}
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="p-2.5 bg-white border border-gray-100 rounded-xl text-green-600 shadow-sm hover:shadow-md transition"
+                                    >
+                                      <Download size={18} />
+                                    </a>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                    {/* Global Preview Overlay */}
+                    {previewUrl && (
+                      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[9999] pointer-events-none animate-in fade-in zoom-in duration-200">
+                        <div className="bg-white p-3 rounded-[2.5rem] shadow-[0_40px_80px_rgba(0,0,0,0.5)] border border-gray-100 w-[500px] h-[500px] flex items-center justify-center ring-8 ring-white/80">
+                          <img src={previewUrl} alt="High Res Preview" className="max-w-full max-h-full object-contain rounded-2xl" />
                         </div>
-                        <Trash2 size={18} className="text-gray-200 hover:text-red-500 cursor-pointer transition-colors ml-4 shrink-0" />
                       </div>
-                    ))}
-                    {selectedProject.documents.length === 0 && <div className="col-span-full py-32 text-center bg-gray-50/30 rounded-[3rem] border-2 border-dashed border-gray-100"><Cloud size={48} className="mx-auto mb-4 text-gray-200" /><h5 className="font-black text-gray-300 uppercase tracking-[0.3em] text-xs">No project documents found</h5></div>}
+                    )}
+                    {projectFiles.length === 0 && (
+                      <div className="py-40 text-center bg-white">
+                        <Cloud size={64} className="mx-auto mb-6 text-gray-100" />
+                        <h5 className="font-black text-gray-300 uppercase tracking-[0.3em] text-xs underline decoration-blue-100 decoration-4 underline-offset-8">No content in this directory</h5>
+                        {currentPath && <button onClick={() => setCurrentPath('')} className="mt-8 text-[9px] font-black text-blue-600 uppercase tracking-widest hover:underline">Return to Root</button>}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -396,10 +792,157 @@ const ProjectDashboard: React.FC = () => {
                   <div className="bg-gray-50/50 p-10 rounded-[3rem] border border-gray-100 shadow-inner">
                     <div className="flex justify-between items-center mb-10"><h4 className="text-sm font-black text-gray-900 flex items-center gap-3 uppercase tracking-widest"><Calendar size={20} className="text-blue-600" /> Production Timeline Phases</h4>{isEditMode && <button onClick={addDateEntry} className="text-[10px] font-black uppercase tracking-[0.2em] bg-white border border-gray-200 px-6 py-3 rounded-2xl flex items-center gap-2 hover:bg-gray-100 transition shadow-sm"><Plus size={16} /> Add New Phase</button>}</div>
                     <div className="space-y-6">{isEditMode && <div className="grid grid-cols-2 gap-8 pb-10 border-b border-gray-200 mb-10"><div className="space-y-2"><label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Total Project Start</label><input type="date" className="w-full border border-gray-200 rounded-2xl px-5 py-4 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500" value={formData.startDate} onChange={(e) => setFormData({...formData, startDate: e.target.value})} /></div><div className="space-y-2"><label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Total Project End</label><input type="date" className="w-full border border-gray-200 rounded-2xl px-5 py-4 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500" value={formData.endDate} onChange={(e) => setFormData({...formData, endDate: e.target.value})} /></div></div>}{isEditMode ? <div className="space-y-4">{formData.projectDates.map((pd, index) => (
-                      <div key={index} className="flex flex-wrap items-end gap-6 p-6 bg-white rounded-[2rem] border border-gray-100 shadow-sm transition-all hover:border-blue-300 group"><div className="flex-1 min-w-[200px] space-y-2"><label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Phase Identity</label><input list="date-types" className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-blue-500 font-black uppercase tracking-tight shadow-sm" value={pd.label} onChange={(e) => updateDateEntry(index, 'label', e.target.value)} placeholder="E.G. SHOOT" /><datalist id="date-types">{DATE_TYPES.map(t => <option key={t} value={t} />)}</datalist></div><div className="flex-1 min-w-[150px] space-y-2"><label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Start Date</label><input type="date" className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm font-bold shadow-sm" value={pd.startDate} onChange={(e) => updateDateEntry(index, 'startDate', e.target.value)} /></div><div className="flex-1 min-w-[150px] space-y-2"><label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">End Date</label><input type="date" className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm font-bold shadow-sm" value={pd.endDate} onChange={(e) => updateDateEntry(index, 'endDate', e.target.value)} /></div><button onClick={() => removeDateEntry(index)} className="text-gray-300 hover:text-red-500 p-3 hover:bg-red-50 rounded-full transition mb-0.5"><Trash2 size={20} /></button></div>
+                      <div key={index} className="flex flex-wrap items-end gap-6 p-6 bg-white rounded-[2rem] border border-gray-100 shadow-sm transition-all hover:border-blue-300 group">
+                        <div className="flex-1 min-w-[200px] space-y-2">
+                          <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1 flex items-center gap-1.5"><Calendar size={12} /> Phase Identity</label>
+                          {newCustomPhase === index.toString() ? (
+                            <div className="flex gap-2 animate-in slide-in-from-left-2">
+                              <input 
+                                autoFocus className="flex-1 border border-blue-300 rounded-xl px-4 py-2.5 text-sm font-bold shadow-sm outline-none ring-2 ring-blue-50 uppercase"
+                                placeholder="ENTER CUSTOM PHASE..."
+                                value={pd.label}
+                                onChange={(e) => updateDateEntry(index, 'label', e.target.value)}
+                                onKeyDown={(e) => e.key === 'Enter' && setNewCustomPhase(null)}
+                              />
+                              <button onClick={() => setNewCustomPhase(null)} className="p-2 text-blue-600 bg-blue-50 rounded-xl hover:bg-blue-100 transition"><Check size={18} /></button>
+                            </div>
+                          ) : (
+                            <select 
+                              className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm font-bold uppercase tracking-tight shadow-sm bg-white outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+                              value={globalPhases.includes(pd.label) ? pd.label : (pd.label ? 'CUSTOM' : '')}
+                              onChange={(e) => {
+                                if (e.target.value === 'ADD_NEW') {
+                                  updateDateEntry(index, 'label', '');
+                                  setNewCustomPhase(index.toString());
+                                } else if (e.target.value === 'CUSTOM') {
+                                  setNewCustomPhase(index.toString());
+                                } else {
+                                  updateDateEntry(index, 'label', e.target.value);
+                                }
+                              }}
+                            >
+                              <option value="" disabled>SELECT PHASE...</option>
+                              {globalPhases.map(phase => (
+                                <option key={phase} value={phase}>{phase}</option>
+                              ))}
+                              {pd.label && !globalPhases.includes(pd.label) && <option value="CUSTOM" className="text-gray-400">--- {pd.label} ---</option>}
+                              <option value="ADD_NEW" className="text-blue-600 font-black">+ ADD CUSTOM PHASE...</option>
+                            </select>
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-[150px] space-y-2">
+                          <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Start Date</label>
+                          <input type="date" className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm font-bold shadow-sm" value={pd.startDate} onChange={(e) => updateDateEntry(index, 'startDate', e.target.value)} />
+                        </div>
+                        <div className="flex-1 min-w-[150px] space-y-2">
+                          <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">End Date</label>
+                          <input type="date" className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm font-bold shadow-sm" value={pd.endDate} onChange={(e) => updateDateEntry(index, 'endDate', e.target.value)} />
+                        </div>
+                        <button onClick={() => removeDateEntry(index)} className="text-gray-300 hover:text-red-500 p-3 hover:bg-red-50 rounded-full transition mb-0.5"><Trash2 size={20} /></button>
+                      </div>
                     ))}</div> : <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8"><div className="border-l-8 border-blue-600 pl-6 bg-white p-6 rounded-r-[2rem] shadow-sm flex flex-col justify-center min-h-[100px]"><div className="text-[10px] font-black text-blue-600 uppercase tracking-[0.3em]">Operational Window</div><div className="text-base font-black text-gray-900 mt-2 tracking-tight uppercase">{formatDate(selectedProject.startDate)} — {formatDate(selectedProject.endDate)}</div></div>{selectedProject.projectDates.map((pd, idx) => (
                       <div key={idx} className="border-l-8 border-gray-300 pl-6 bg-white/50 p-6 rounded-r-[2rem] shadow-sm transition hover:border-blue-400 flex flex-col justify-center min-h-[100px]"><div className="text-[10px] font-black text-gray-400 uppercase tracking-[0.3em]">{pd.label}</div><div className="text-base font-bold text-gray-800 mt-2 tracking-tight uppercase">{formatDate(pd.startDate)} — {formatDate(pd.endDate)}</div></div>
                     ))}</div>}</div>
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'debrief' && (
+                <div className="space-y-8 animate-in fade-in duration-300">
+                  <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-gray-50/50 p-8 rounded-[2rem] border border-gray-100 shadow-inner gap-6">
+                    <div className="flex items-center gap-4">
+                      <div className="p-3 bg-gray-900 text-white rounded-2xl shadow-lg"><MessageSquare size={24} /></div>
+                      <div>
+                        <h4 className="font-black text-gray-900 uppercase tracking-widest text-sm text-blue-600">Project Debrief & Feedback</h4>
+                        <p className="text-[10px] text-gray-400 font-black uppercase tracking-widest mt-1">Post-production analysis and operational notes.</p>
+                      </div>
+                    </div>
+                    <button onClick={() => setIsAddingDebrief(!isAddingDebrief)} className="bg-gray-900 text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-3 hover:bg-black transition shadow-xl">{isAddingDebrief ? <X size={16} /> : <Plus size={16} />} {isAddingDebrief ? 'Cancel Entry' : 'Record Observation'}</button>
+                  </div>
+
+                  {isAddingDebrief && (
+                    <form onSubmit={handleAddDebrief} className="p-8 bg-white border border-gray-100 rounded-[2.5rem] shadow-sm animate-in zoom-in-95 duration-200 space-y-6">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div className="space-y-2">
+                          <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1">Category</label>
+                          <select className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-xs font-bold uppercase outline-none focus:ring-2 focus:ring-blue-500 bg-white" value={newDebrief.category} onChange={e => setNewDebrief({...newDebrief, category: e.target.value})}><option value="general">General</option><option value="technical">Technical</option><option value="production">Production</option><option value="others">Others</option></select>
+                        </div>
+                        <div className="space-y-2">
+                          <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1">Sentiment</label>
+                          <select className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-xs font-bold uppercase outline-none focus:ring-2 focus:ring-blue-500 bg-white" value={newDebrief.sentiment} onChange={e => setNewDebrief({...newDebrief, sentiment: e.target.value})}><option value="positive">Positive (+)</option><option value="negative">Negative (-)</option><option value="improvement">Needs Improvement</option><option value="thanks">Thanks for this!</option><option value="neutral">Neutral</option></select>
+                        </div>
+                        <div className="flex items-end pb-2">
+                          <label className="flex items-center gap-2 text-[10px] font-black text-gray-400 uppercase tracking-widest cursor-pointer hover:text-red-500 transition-colors"><input type="checkbox" className="w-4 h-4 rounded border-gray-300 text-red-600 focus:ring-red-500" checked={newDebrief.important} onChange={e => setNewDebrief({...newDebrief, important: e.target.checked})} /> High Importance / Milestone</label>
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1">Observation Details</label>
+                        <textarea required className="w-full border border-gray-200 rounded-2xl px-6 py-4 text-sm resize-none h-32 font-medium leading-relaxed outline-none focus:ring-2 focus:ring-blue-500" placeholder="Type your post-project analysis here..." value={newDebrief.content} onChange={e => setNewDebrief({...newDebrief, content: e.target.value})} />
+                      </div>
+                      <div className="flex justify-end pt-2"><button type="submit" className="px-12 py-4 bg-gray-900 text-white rounded-2xl font-black uppercase text-[10px] tracking-[0.2em] shadow-xl shadow-gray-200 hover:bg-black transition-all">Publish to Debrief</button></div>
+                    </form>
+                  )}
+
+                  <div className="space-y-6">
+                    {!selectedProject.debriefs || selectedProject.debriefs.length === 0 ? (
+                      <div className="py-32 text-center bg-gray-50/30 rounded-[3rem] border-2 border-dashed border-gray-100"><MessageSquare size={48} className="mx-auto mb-4 text-gray-100" /><h5 className="font-black text-gray-300 uppercase tracking-[0.3em] text-xs">No debrief observations recorded yet</h5></div>
+                    ) : (
+                      selectedProject.debriefs.map(debrief => {
+                        const getSentimentIcon = (s: string) => {
+                          if (s === 'positive') return <Smile size={18} className="text-green-500" />;
+                          if (s === 'negative') return <Frown size={18} className="text-red-500" />;
+                          if (s === 'improvement') return <AlertCircle size={18} className="text-amber-500" />;
+                          if (s === 'thanks') return <Heart size={18} className="text-pink-500" />;
+                          return <HelpCircle size={18} className="text-gray-400" />;
+                        };
+                        const isEditing = editingDebriefId === debrief.id;
+
+                        return (
+                          <div key={debrief.id} className={`p-8 bg-white border rounded-[2.5rem] shadow-sm hover:shadow-md transition group ${debrief.important ? 'ring-2 ring-red-50 border-red-100' : 'border-gray-100'}`}>
+                            {isEditing ? (
+                              <div className="space-y-6">
+                                <div className="grid grid-cols-3 gap-6">
+                                  <select className="border border-gray-200 rounded-xl px-4 py-2 text-xs font-bold uppercase outline-none bg-white" value={tempEditingDebrief.category} onChange={e => setTempEditingDebrief({...tempEditingDebrief, category: e.target.value})}><option value="general">General</option><option value="technical">Technical</option><option value="production">Production</option><option value="others">Others</option></select>
+                                  <select className="border border-gray-200 rounded-xl px-4 py-2 text-xs font-bold uppercase outline-none bg-white" value={tempEditingDebrief.sentiment} onChange={e => setTempEditingDebrief({...tempEditingDebrief, sentiment: e.target.value})}><option value="positive">Positive</option><option value="negative">Negative</option><option value="improvement">Improvement</option><option value="thanks">Thanks</option><option value="neutral">Neutral</option></select>
+                                  <div className="flex items-center gap-4">
+                                    <label className="flex items-center gap-2 text-[10px] font-black uppercase text-red-600 cursor-pointer"><input type="checkbox" className="w-4 h-4 rounded" checked={tempEditingDebrief.important} onChange={e => setTempEditingDebrief({...tempEditingDebrief, important: e.target.checked})} /> Important</label>
+                                    <label className="flex items-center gap-2 text-[10px] font-black uppercase text-green-600 cursor-pointer"><input type="checkbox" className="w-4 h-4 rounded" checked={tempEditingDebrief.resolved} onChange={e => setTempEditingDebrief({...tempEditingDebrief, resolved: e.target.checked})} /> Resolved</label>
+                                  </div>
+                                </div>
+                                <textarea autoFocus className="w-full border border-blue-200 rounded-2xl p-6 text-sm font-medium h-32 outline-none focus:ring-2 focus:ring-blue-500" value={tempEditingDebrief.content} onChange={(e) => setTempEditingDebrief({...tempEditingDebrief, content: e.target.value})} />
+                                <div className="flex justify-end gap-3">
+                                  <button onClick={() => { setEditingDebriefId(null); setTempEditingDebrief({}); }} className="px-6 py-2 text-[10px] font-black uppercase text-gray-400 hover:text-gray-600">Cancel</button>
+                                  <button onClick={() => handleUpdateDebrief(debrief.id, tempEditingDebrief)} className="px-8 py-3 bg-blue-600 text-white rounded-xl text-[10px] font-black uppercase shadow-lg shadow-blue-100 hover:bg-blue-700 transition-all">Save Changes</button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex items-start gap-8">
+                                <div className={`p-4 rounded-2xl shadow-inner flex flex-col items-center gap-2 shrink-0 ${debrief.important ? 'bg-red-50 border border-red-100' : 'bg-gray-50 border border-gray-100'}`}>
+                                  {getSentimentIcon(debrief.sentiment)}
+                                  <div className={`text-[8px] font-black uppercase tracking-tighter ${debrief.important ? 'text-red-500' : 'text-gray-400'}`}>{debrief.sentiment}</div>
+                                </div>
+                                <div className="flex-1 space-y-4">
+                                  <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                      <span className="text-[10px] font-black uppercase text-blue-600 tracking-widest bg-blue-50 px-2 py-0.5 rounded border border-blue-100">{debrief.category}</span>
+                                      <span className="text-[10px] font-bold text-gray-300">{new Date(debrief.createdAt).toLocaleDateString()}</span>
+                                      {debrief.important && <span className="flex items-center gap-1.5 text-[10px] font-black text-red-600 uppercase animate-pulse"><Star size={12} fill="currentColor" /> Priority Item</span>}
+                                      {debrief.resolved && <span className="flex items-center gap-1.5 text-[10px] font-black text-green-600 uppercase border border-green-100 bg-green-50 px-2 py-0.5 rounded"><CheckSquare size={12} /> Resolved</span>}
+                                    </div>
+                                    <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                      <button onClick={() => { setEditingDebriefId(debrief.id); setTempEditingDebrief(debrief); }} className="p-2 text-gray-300 hover:text-blue-600 transition"><Edit3 size={18} /></button>
+                                      <button onClick={() => handleUpdateDebrief(debrief.id, { resolved: !debrief.resolved }, false)} className={`p-2 transition ${debrief.resolved ? 'text-green-600' : 'text-gray-300 hover:text-green-500'}`} title={debrief.resolved ? "Unresolve" : "Mark as Resolved"}><CheckSquare size={18} /></button>
+                                      <button onClick={() => handleDeleteDebrief(debrief.id)} className="p-2 text-gray-300 hover:text-red-500 transition"><Trash2 size={18} /></button>
+                                    </div>
+                                  </div>
+                                  <p className={`text-base font-medium leading-relaxed ${debrief.resolved ? 'text-gray-400 line-through decoration-gray-300 italic' : 'text-gray-700'}`}>{debrief.content}</p>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
                   </div>
                 </div>
               )}
@@ -423,14 +966,120 @@ const ProjectDashboard: React.FC = () => {
         <div className="text-center py-40 bg-white rounded-[3rem] border-4 border-dashed border-gray-50 text-gray-300"><FolderOpen size={64} className="mx-auto mb-6 opacity-20" /><div className="text-xl font-black uppercase tracking-[0.2em]">No Records found</div><p className="text-xs font-bold uppercase mt-2 tracking-widest opacity-50">Refine your search or create a new entry.</p></div>
       ) : viewMode === 'tile' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
-          {sortedProjects.map(project => (
-            <div key={project.id} className="bg-white p-8 rounded-[2.5rem] shadow-sm border border-gray-100 hover:shadow-2xl hover:shadow-blue-500/10 hover:-translate-y-2 transition-all duration-500 group flex flex-col relative overflow-hidden"><div className="absolute top-0 right-0 w-24 h-24 bg-blue-50/50 -mr-12 -mt-12 rounded-full transition-transform duration-700 group-hover:scale-[3] pointer-events-none" /><div className="flex justify-between items-start mb-4 relative z-10"><div className="flex-1 mr-4"><h3 className="font-black text-gray-900 group-hover:text-blue-600 transition-colors duration-300 line-clamp-2 text-xl uppercase tracking-tighter leading-tight cursor-pointer" onClick={() => handleViewDetails(project.id)}>{project.name}</h3><div className="flex items-center gap-1.5 text-[10px] text-gray-400 mt-2 font-black uppercase tracking-widest"><MapPin size={12} className="text-red-400" /> {project.location || 'GLOBAL'}</div></div><div className="flex gap-2"><button onClick={() => toggleArchiveProject(project)} title={project.archived ? "Restore" : "Archive"} className="p-2 text-gray-300 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all duration-300">{project.archived ? <RotateCcw size={20} /> : <Archive size={20} />}</button></div></div><div className="flex flex-wrap gap-2 mt-4 mb-6 relative z-10 min-h-[1.5rem]">{project.tags.map(tag => <span key={tag} className="bg-blue-50/50 text-blue-600 border border-blue-100 px-3 py-1 rounded-lg text-[9px] font-black uppercase tracking-tighter">{tag}</span>)}{project.tags.length === 0 && <span className="text-[9px] text-gray-200 font-black uppercase tracking-[0.2em] italic mt-1">Untitled Category</span>}</div><div className="text-sm text-gray-500 mb-10 line-clamp-3 flex-1 leading-relaxed font-medium relative z-10">{project.description || 'Internal production notes remain confidential.'}</div><div className="flex justify-between items-center pt-6 border-t border-gray-50 relative z-10"><div className="flex flex-col"><span className="text-[8px] text-gray-300 font-black uppercase tracking-[0.2em] mb-1">Production Stage</span><span className={`text-[9px] font-black px-3 py-1 rounded-full uppercase tracking-widest border shadow-sm ${project.status === 'Lead' ? 'bg-purple-50 text-purple-600 border-purple-100' : project.status === 'In Progress' ? 'bg-green-50 text-green-600 border-green-100' : 'bg-blue-50 text-blue-600 border-blue-100'}`}>{project.status}</span></div><button onClick={() => handleViewDetails(project.id)} className="px-6 py-3 bg-gray-50 text-blue-600 text-[10px] font-black uppercase tracking-[0.2em] rounded-xl hover:bg-blue-600 hover:text-white transition-all duration-300 shadow-sm border border-gray-100 hover:shadow-blue-200">Inspect</button></div></div>
-          ))}
+          {sortedProjects.map(project => {
+            const { currentPhase, milestones } = getProjectTimelineInsights(project);
+            return (
+              <div key={project.id} className="bg-white p-8 rounded-[2.5rem] shadow-sm border border-gray-100 hover:shadow-2xl hover:shadow-blue-500/10 hover:-translate-y-2 transition-all duration-500 group flex flex-col relative overflow-hidden">
+                <div className="absolute top-0 right-0 w-24 h-24 bg-blue-50/50 -mr-12 -mt-12 rounded-full transition-transform duration-700 group-hover:scale-[3] pointer-events-none" />
+                <div className="flex justify-between items-start mb-4 relative z-10">
+                  <div className="flex-1 mr-4">
+                    <h3 className="font-black text-gray-900 group-hover:text-blue-600 transition-colors duration-300 line-clamp-2 text-xl uppercase tracking-tighter leading-tight cursor-pointer" onClick={() => handleViewDetails(project.id)}>{project.name}</h3>
+                    <div className="flex items-center gap-1.5 text-[10px] text-gray-400 mt-2 font-black uppercase tracking-widest"><MapPin size={12} className="text-red-400" /> {project.location || 'GLOBAL'}</div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button onClick={() => toggleArchiveProject(project)} title={project.archived ? "Restore" : "Archive"} className="p-2 text-gray-300 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all duration-300">{project.archived ? <RotateCcw size={20} /> : <Archive size={20} />}</button>
+                  </div>
+                </div>
+                
+                <div className="flex flex-wrap gap-2 mt-2 mb-4 relative z-10 min-h-[1.5rem]">
+                  {project.tags.map(tag => <span key={tag} className="bg-blue-50/50 text-blue-600 border border-blue-100 px-3 py-1 rounded-lg text-[9px] font-black uppercase tracking-tighter">{tag}</span>)}
+                  {project.tags.length === 0 && <span className="text-[9px] text-gray-200 font-black uppercase tracking-[0.2em] italic mt-1">Untitled Category</span>}
+                </div>
+
+                <div className="space-y-4 mb-8 flex-1 relative z-10">
+                  {currentPhase && (
+                    <div className="bg-blue-600 text-white px-4 py-2 rounded-xl shadow-lg shadow-blue-100 animate-pulse">
+                      <div className="text-[8px] font-black uppercase tracking-[0.2em] opacity-80">Current Phase</div>
+                      <div className="text-xs font-black uppercase tracking-widest">{currentPhase}</div>
+                    </div>
+                  )}
+                  
+                  {milestones.length > 0 && (
+                    <div className="grid grid-cols-2 gap-2">
+                      {milestones.map((m, idx) => (
+                        <div key={idx} className="bg-gray-50 border border-gray-100 p-2 rounded-xl">
+                          <div className="text-[7px] font-black text-gray-400 uppercase tracking-widest">{m.label}</div>
+                          <div className="text-[10px] font-black text-gray-700 uppercase">{m.date}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="text-sm text-gray-500 line-clamp-3 leading-relaxed font-medium">
+                    {project.description || 'Internal production notes remain confidential.'}
+                  </div>
+                </div>
+
+                <div className="flex justify-between items-center pt-6 border-t border-gray-50 relative z-10">
+                  <div className="flex flex-col">
+                    <span className="text-[8px] text-gray-300 font-black uppercase tracking-[0.2em] mb-1">Production Stage</span>
+                    <span className={`text-[9px] font-black px-3 py-1 rounded-full uppercase tracking-widest border shadow-sm ${project.status === 'Lead' ? 'bg-purple-50 text-purple-600 border-purple-100' : project.status === 'In Progress' ? 'bg-green-50 text-green-600 border-green-100' : 'bg-blue-50 text-blue-600 border-blue-100'}`}>{project.status}</span>
+                  </div>
+                  <button onClick={() => handleViewDetails(project.id)} className="px-6 py-3 bg-gray-50 text-blue-600 text-[10px] font-black uppercase tracking-[0.2em] rounded-xl hover:bg-blue-600 hover:text-white transition-all duration-300 shadow-sm border border-gray-100 hover:shadow-blue-200">Inspect</button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       ) : (
-        <div className="bg-white rounded-[2.5rem] shadow-sm border border-gray-100 overflow-hidden"><table className="w-full text-left border-collapse"><thead className="bg-gray-50/50 text-[10px] font-black text-gray-400 uppercase tracking-[0.3em] border-b border-gray-100"><tr><th className="px-10 py-6">Production Identity</th><th className="px-8 py-6">Mission Tags</th><th className="px-8 py-6">Stage</th><th className="px-10 py-6 text-right">Operations</th></tr></thead><tbody className="divide-y divide-gray-100">{sortedProjects.map(project => (
-                <tr key={project.id} className="hover:bg-blue-50/10 transition-colors group"><td className="px-10 py-8"><button onClick={() => handleViewDetails(project.id)} className="font-black text-gray-900 hover:text-blue-600 transition-colors text-lg uppercase tracking-tighter">{project.name}</button><div className="flex items-center gap-2 text-[10px] text-gray-400 mt-1.5 font-bold uppercase tracking-widest italic"><MapPin size={10} className="text-red-300" /> {project.location || 'REMOTE'}</div></td><td className="px-8 py-8"><div className="flex flex-wrap gap-1.5">{project.tags.map(tag => <span key={tag} className="bg-white text-gray-400 border border-gray-200 px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-tighter shadow-sm">{tag}</span>)}</div></td><td className="px-8 py-8"><span className={`text-[9px] font-black px-3 py-1 rounded-full uppercase tracking-widest border ${project.status === 'Lead' ? 'bg-purple-50 text-purple-600 border-purple-100' : 'bg-blue-50 text-blue-600 border-blue-100'}`}>{project.status}</span></td><td className="px-10 py-8 text-right"><div className="flex justify-end gap-3 opacity-0 group-hover:opacity-100 transition-all duration-300"><button onClick={() => handleViewDetails(project.id)} className="p-3 text-blue-600 hover:bg-blue-100 rounded-2xl transition-colors shadow-sm bg-white" title="Open File"><FolderOpen size={20} /></button><button onClick={() => toggleArchiveProject(project)} className="p-3 text-gray-400 hover:bg-gray-100 rounded-2xl transition-colors shadow-sm bg-white">{project.archived ? <RotateCcw size={20} /> : <Archive size={20} />}</button></div></td></tr>
-              ))}</tbody></table></div>
+        <div className="bg-white rounded-[2.5rem] shadow-sm border border-gray-100 overflow-hidden">
+          <table className="w-full text-left border-collapse">
+            <thead className="bg-gray-50/50 text-[10px] font-black text-gray-400 uppercase tracking-[0.3em] border-b border-gray-100">
+              <tr>
+                <th className="px-10 py-6">Production Identity</th>
+                <th className="px-8 py-6">Timeline & Current Phase</th>
+                <th className="px-8 py-6">Milestones & Tags</th>
+                <th className="px-10 py-6 text-right">Operations</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {sortedProjects.map(project => {
+                const { currentPhase, milestones } = getProjectTimelineInsights(project);
+                return (
+                  <tr key={project.id} className="hover:bg-blue-50/10 transition-colors group">
+                    <td className="px-10 py-8">
+                      <button onClick={() => handleViewDetails(project.id)} className="font-black text-gray-900 hover:text-blue-600 transition-colors text-lg uppercase tracking-tighter">{project.name}</button>
+                      <div className="flex items-center gap-2 text-[10px] text-gray-400 mt-1.5 font-bold uppercase tracking-widest italic"><MapPin size={10} className="text-red-300" /> {project.location || 'REMOTE'}</div>
+                    </td>
+                    <td className="px-8 py-8">
+                      <div className="space-y-3">
+                        {currentPhase && (
+                          <div className="text-[9px] font-black text-blue-600 uppercase tracking-widest flex items-center gap-2 bg-blue-50 px-2 py-1 rounded-lg w-fit shadow-sm">
+                            <div className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
+                            {currentPhase}
+                          </div>
+                        )}
+                        <div className="text-[10px] font-bold text-gray-400 uppercase tracking-tight">
+                          {formatDate(project.startDate)} — {formatDate(project.endDate)}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-8 py-8">
+                      <div className="space-y-4">
+                        <div className="flex flex-wrap gap-2">
+                          {milestones.map((m, idx) => (
+                            <div key={idx} className="text-[8px] font-black text-gray-400 uppercase tracking-tighter border border-gray-100 px-2 py-0.5 rounded bg-gray-50">
+                              {m.label}: <span className="text-gray-900">{m.date}</span>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {project.tags.map(tag => <span key={tag} className="bg-white text-gray-400 border border-gray-200 px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-tighter shadow-sm">{tag}</span>)}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-10 py-8 text-right">
+                      <div className="flex justify-end gap-3 opacity-0 group-hover:opacity-100 transition-all duration-300">
+                        <button onClick={() => handleViewDetails(project.id)} className="p-3 text-blue-600 hover:bg-blue-100 rounded-2xl transition-colors shadow-sm bg-white" title="Open File"><FolderOpen size={20} /></button>
+                        <button onClick={() => toggleArchiveProject(project)} className="p-3 text-gray-400 hover:bg-gray-100 rounded-2xl transition-colors shadow-sm bg-white">{project.archived ? <RotateCcw size={20} /> : <Archive size={20} />}</button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

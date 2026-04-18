@@ -1,43 +1,46 @@
 # CK Productions - Architecture Overview
 
+*Last Updated: 2026-04-18*
+
 ## Project Structure
 - `backend/`: Node.js Express server with Prisma ORM.
 - `frontend/`: React (Vite) application with Tailwind CSS.
-- `docs/`: Technical documentation, logs, and API references.
+- `docs/`: Technical documentation, session logs, and schema references.
 
 ## Core Technologies
 - **Runtime:** Node.js 20+
 - **Frontend:** React 18, Tailwind CSS, Lucide Icons, Vite
-- **Backend:** Express.js, Multer (file handling)
+- **Backend:** Express.js, Multer (multipart handling)
 - **Database:** PostgreSQL 17
 - **ORM:** Prisma 7
-- **Storage:** Nextcloud via WebDAV (Backend Proxy)
+- **Storage:** Nextcloud via WebDAV (Dynamic Proxy)
 
 ## Technical Architecture
 
-### 1. Backend Services
-- **Express Server**: Handles REST API requests, validation, and business logic.
-- **Prisma Client**: Type-safe database access with an PostgreSQL adapter.
-- **NextcloudService**: A specialized service that uses `webdav` to communicate with the CK Productions Nextcloud instance. It handles:
-  - Automated project folder creation.
-  - File uploads to specific project repositories.
-  - Path sanitization for consistent storage.
+### 1. Backend Services & Integration
+- **Express Server**: Orchestrates RESTful communication, validation, and data persistence.
+- **Prisma Client**: Managed via PostgreSQL adapter for type-safe database queries.
+- **NextcloudService**: A high-level abstraction for WebDAV operations:
+  - **Dynamic Feed**: Unlike initial versions, project documents are no longer stored in the database. The service fetches live directory contents in real-time.
+  - **Contextual Uploads**: Files are uploaded directly to current navigation paths.
+  - **Secure Proxying**: Backend handles authentication with Nextcloud, keeping credentials away from the client.
 
-### 2. Database Schema Design
-The schema uses a relational model to handle complex production dependencies:
-- **Personnel**: `CrewMember` linked to multiple `emails`, `phones`, `addresses`, `socials`, and `skills`.
-- **Projects**: `Project` entity with `projectDates` (phases), `documents` (Nextcloud links), and `tags`.
-- **Requirements**: `ProjectNeed` for tracking physical assets and logistics per project.
-- **Bookings**: `Position` (role definition) linked to `Booking` (crew allocation) with status states (`PENCIL`, `CONFIRMED`, `CANCELLED`).
-- **Configuration**: `SystemSetting` for persistent key-value pairs (e.g., Nextcloud credentials) and global `Category`/`Skill` entities for deduplication.
+### 2. Database Design & Taxonomies
+The schema leverages complex relational chains to support professional production workflows:
+- **Personnel**: Advanced `CrewMember` model with multi-contact labeling, logistical specs, and corporate affiliations.
+- **Companies**: Corporate database linked via many-to-many relationship with Crew Members, allowing for talent grouping by employer/representation.
+- **Logistics (Needs)**: Categorized physical requirements with quantity tracking and smart sub-category grouping.
+- **Intelligence (Debriefs)**: Persistent feedback system with sentiment analysis (Positive, Negative, etc.) and status tracking (Resolved/Important).
+- **Taxonomy Management**: A unified `merge` and `rename` logic allows for global cleanup of categories, skills, and project phases.
 
 ### 3. Frontend Architecture
-- **Tabbed Modal Pattern**: Large entities (Crew, Projects) use a modular modal with sub-navigation to manage complex data without losing context.
-- **Smart Components**:
-  - `LocationInput`: Uses OpenStreetMap Nominatim for address search.
-  - `AutocompleteInput`: Provides dynamic suggestions based on database history.
-- **Styling**: Atomic Tailwind CSS with a focus on "Production Technical" aesthetic (high contrast, uppercase labels, status glowing effects).
+- **Tabbed Navigation Pattern**: Heavy data entities (Crew, Projects) utilize a persistent tabbed modal to maintain context (Overview, Schedule, Debrief, etc.).
+- **Smart UI Logic**:
+  - **Gantt View**: Automated timeline anchoring based on project start dates.
+  - **Global Overlays**: Image previews are rendered using fixed positioning to avoid overflow clipping in scrollable containers.
+  - **Search-Driven Affiliation**: Large dataset management using 3-character search thresholds for linking companies and crew.
 
-## Integration Patterns
-- **Nextcloud Proxying**: The client never talks to Nextcloud directly. The backend proxies all file operations, providing a layer of security and automation (e.g., auto-creating folders when the first file is uploaded).
-- **Location Context**: Projects and Needs are linked to geographic points, enabling deep links to Google Maps and weather forecasting.
+## Key Design Patterns
+- **Local Edit Buffering**: Complex editing (e.g., Debriefs) uses a temporary local state to prevent premature saving during dropdown/checkbox interactions.
+- **Dynamic Anchoring**: The timeline view intelligently centers on the project's operational window, providing instant relevance for future productions.
+- **Source of Truth (Files)**: The application treats Nextcloud as the absolute source of truth for files, eliminating database sync issues.

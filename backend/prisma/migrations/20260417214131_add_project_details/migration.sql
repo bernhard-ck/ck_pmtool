@@ -1,0 +1,15 @@
+-- AlterTable
+ALTER TABLE "Project" ADD COLUMN     "buildEnd" TIMESTAMP(3),
+ADD COLUMN     "buildStart" TIMESTAMP(3),
+ADD COLUMN     "derigEnd" TIMESTAMP(3),
+ADD COLUMN     "derigStart" TIMESTAMP(3),
+ADD COLUMN     "location" TEXT,
+ADD COLUMN     "preProdEnd" TIMESTAMP(3),
+ADD COLUMN     "preProdStart" TIMESTAMP(3),
+ADD COLUMN     "rehearsalEnd" TIMESTAMP(3),
+ADD COLUMN     "rehearsalStart" TIMESTAMP(3),
+ADD COLUMN     "shootEnd" TIMESTAMP(3),
+ADD COLUMN     "shootStart" TIMESTAMP(3),
+ADD COLUMN     "travelEnd" TIMESTAMP(3),
+ADD COLUMN     "travelStart" TIMESTAMP(3),
+ALTER COLUMN "status" SET DEFAULT 'Lead';

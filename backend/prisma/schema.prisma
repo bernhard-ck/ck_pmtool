@@ -1,0 +1,204 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model SystemSetting {
+  id    Int    @id @default(autoincrement())
+  key   String @unique
+  value String
+}
+
+model CrewMember {
+  id             Int            @id @default(autoincrement())
+  firstName      String
+  middleName     String?
+  lastName       String
+  displayName    String?
+  pronouns       String?
+  birthday       DateTime?
+  type           CrewType       @default(FREELANCER)
+  archived       Boolean        @default(false)
+
+  emails         CrewEmail[]
+  phones         CrewPhone[]
+  addresses      CrewAddress[]
+  socials        CrewSocial[]
+  websites       CrewWebsite[]
+  
+  note           String?
+  categories     Category[]     @relation("CrewCategories")
+  skills         Skill[]        @relation("CrewSkills")
+  
+  passportNumber String?
+  idNumber       String?
+  licensePlate   String?
+  driversLicense String[]       @default([])
+  dietary        String?
+  clothingSize   String?
+
+  bookings       Booking[]
+  documents      CrewDocument[]
+
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+}
+
+model CrewEmail {
+  id           Int        @id @default(autoincrement())
+  label        String     @default("Work")
+  email        String
+  crewMember   CrewMember @relation(fields: [crewMemberId], references: [id])
+  crewMemberId Int
+}
+
+model CrewPhone {
+  id           Int        @id @default(autoincrement())
+  label        String     @default("Mobile")
+  number       String
+  crewMember   CrewMember @relation(fields: [crewMemberId], references: [id])
+  crewMemberId Int
+}
+
+model CrewAddress {
+  id           Int        @id @default(autoincrement())
+  label        String     @default("Home") // e.g., "Home", "Office", "Mailing"
+  street       String?
+  city         String?
+  postalCode   String?
+  country      String?    @default("Belgium")
+  isHomebase   Boolean    @default(false)
+  crewMember   CrewMember @relation(fields: [crewMemberId], references: [id])
+  crewMemberId Int
+}
+
+model CrewSocial {
+  id           Int        @id @default(autoincrement())
+  platform     String     // e.g., "Instagram", "LinkedIn", "IMDb"
+  handle       String
+  url          String?
+  crewMember   CrewMember @relation(fields: [crewMemberId], references: [id])
+  crewMemberId Int
+}
+
+model CrewWebsite {
+  id           Int        @id @default(autoincrement())
+  label        String     @default("Portfolio") // e.g., "Personal", "Company"
+  url          String
+  crewMember   CrewMember @relation(fields: [crewMemberId], references: [id])
+  crewMemberId Int
+}
+
+model Category {
+  id          Int          @id @default(autoincrement())
+  name        String       @unique
+  crewMembers CrewMember[] @relation("CrewCategories")
+}
+
+model Skill {
+  id          Int          @id @default(autoincrement())
+  name        String       @unique
+  crewMembers CrewMember[] @relation("CrewSkills")
+}
+
+model CrewDocument {
+  id           Int        @id @default(autoincrement())
+  name         String
+  url          String
+  crewMember   CrewMember @relation(fields: [crewMemberId], references: [id])
+  crewMemberId Int
+}
+
+model Project {
+  id           Int           @id @default(autoincrement())
+  name         String
+  description  String?
+  status       String        @default("Lead")
+  startDate    DateTime?
+  endDate      DateTime?
+  location     String?
+  archived     Boolean       @default(false)
+  tags         String[]      @default([])
+  
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  
+  documents    Document[]
+  links        Link[]
+  positions    Position[]
+  projectDates ProjectDate[]
+  needs        ProjectNeed[]
+}
+
+model ProjectNeed {
+  id        Int       @id @default(autoincrement())
+  name      String
+  quantity  Int       @default(1)
+  category  String    @default("General")
+  location  String?
+  fromDate  DateTime?
+  untilDate DateTime?
+  projectId Int
+  project   Project   @relation(fields: [projectId], references: [id])
+}
+
+model ProjectDate {
+  id        Int      @id @default(autoincrement())
+  label     String
+  startDate DateTime
+  endDate   DateTime
+  projectId Int
+  project   Project  @relation(fields: [projectId], references: [id])
+}
+
+model Position {
+  id        Int       @id @default(autoincrement())
+  role      String
+  projectId Int
+  bookings  Booking[]
+  project   Project   @relation(fields: [projectId], references: [id])
+}
+
+model Booking {
+  id           Int           @id @default(autoincrement())
+  status       BookingStatus @default(PENCIL)
+  positionId   Int
+  crewMemberId Int?
+  startDate    DateTime?
+  endDate      DateTime?
+  notes        String?
+  crewMember   CrewMember?   @relation(fields: [crewMemberId], references: [id])
+  position     Position      @relation(fields: [positionId], references: [id])
+}
+
+model Document {
+  id        Int     @id @default(autoincrement())
+  name      String
+  url       String
+  projectId Int
+  project   Project @relation(fields: [projectId], references: [id])
+}
+
+model Link {
+  id        Int     @id @default(autoincrement())
+  name      String
+  url       String
+  projectId Int
+  project   Project @relation(fields: [projectId], references: [id])
+}
+
+enum CrewType {
+  EMPLOYEE
+  FREELANCER
+  PARTNER_STAFF
+}
+
+enum BookingStatus {
+  AVAILABLE
+  PENCIL
+  CONFIRMED
+  CANCELLED
+}

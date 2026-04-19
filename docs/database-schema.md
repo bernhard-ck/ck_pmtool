@@ -1,6 +1,6 @@
 # Database Schema Reference
 
-*Last Updated: 2026-04-18*
+*Last Updated: 2026-04-19 (Session 3)*
 
 This document provides a detailed overview of the PostgreSQL database schema managed by Prisma.
 
@@ -8,15 +8,19 @@ This document provides a detailed overview of the PostgreSQL database schema man
 
 ### `CrewType`
 Defines the employment relationship of a crew member.
-- `EMPLOYEE`
+- `INTERNAL` (Renamed from EMPLOYEE)
 - `FREELANCER`
 - `PARTNER_STAFF`
 
 ### `BookingStatus`
-- `AVAILABLE`
-- `PENCIL`
+7-stage recruitment workflow:
+- `PROPOSED`
+- `AVAILABILITY_REQUESTED`
+- `PENCILED`
 - `CONFIRMED`
-- `CANCELLED`
+- `DECLINED`
+- `CANCELLED_BY_CREW`
+- `CANCELLED_BY_PRODUCER`
 
 ### `CompanyType`
 - `CLIENT`
@@ -35,6 +39,7 @@ The central profile for all personnel.
 - `displayName`: Custom formatted name.
 - `type`: `CrewType` enum.
 - `archived`: Soft-delete flag.
+- **Logistical Specs**: `passportNumber`, `idNumber`, `licensePlate`, `driversLicense` (String[]), `dietary`, `clothingSize`.
 - **Relations**: Linked to emails, phones, addresses, socials, websites, categories, skills, documents (internal), and companies.
 
 #### `CrewEmail`, `CrewPhone`, `CrewAddress`, `CrewSocial`, `CrewWebsite`
@@ -68,17 +73,36 @@ Main production entity.
 - `name`, `description`, `status`, `location`.
 - `startDate`, `endDate`: Operational window.
 - `tags`: Categorization tags.
-- **Relations**: Linked to positions, dates (phases), needs, and debriefs.
+- **Relations**: Linked to positions, dates (phases), needs, links, exports, and debriefs.
 
-#### `ProjectDate` (Timeline Phases)
-- `label`: Phase name (e.g., "Shoot", "Rehearsal").
-- `startDate`, `endDate`: Phase-specific timing.
+#### `ProjectLink`
+External resource tracking.
+- `url`: Destination link.
+- `title`: Page title (auto-fetched if null).
+- `sticky`: Pinned status.
+
+#### `ProjectExport`
+Versioned snapshots of project requirements.
+- `filename`: System generated name.
+- `type`: (PDF, CSV).
+- `version`: Sequential version number per project/type.
+
+#### `Position` (Job Roles)
+- `role`: Skill-mapped role name.
+- `quantity`: Number of people needed for this role.
+- `startDate`, `endDate`: Role-specific engagement window.
+
+#### `Booking` (Allocation)
+- `status`: `BookingStatus` enum.
+- `startDate`, `endDate`: Actual confirmed booking window.
+- **Relations**: Links one `CrewMember` to one `Position`.
 
 #### `ProjectNeed` (Logistics)
 - `name`: Item needed (e.g., "Truck").
 - `quantity`: Amount required (default 1).
 - `category`: Primary grouping.
-- `subCategory`: Finer categorization (e.g., "Small Car" under "Transport").
+- `subCategory`: Finer categorization.
+- `fromDate`, `untilDate`: Requirement window.
 
 #### `ProjectDebrief` (Intelligence)
 - `content`: Observation text.

@@ -1,6 +1,6 @@
 # CK Productions - Architecture Overview
 
-*Last Updated: 2026-04-18*
+*Last Updated: 2026-04-19 (Session 3)*
 
 ## Project Structure
 - `backend/`: Node.js Express server with Prisma ORM.
@@ -14,33 +14,42 @@
 - **Database:** PostgreSQL 17
 - **ORM:** Prisma 7
 - **Storage:** Nextcloud via WebDAV (Dynamic Proxy)
+- **Authentication:** Keycloak (OIDC) via `react-oidc-context` and `jwks-rsa`.
+- **Export Engine:** `pdfkit-table` (PDF) and `papaparse` (CSV).
 
 ## Technical Architecture
 
-### 1. Backend Services & Integration
+### 1. Authentication & Identity (NEW)
+- **OIDC Integration**: The frontend uses a global `AuthProvider` to manage the OpenID Connect flow with Keycloak.
+- **Secure Dev Mode**: A built-in "Mock Auth" system allows for development without a live Keycloak instance. It is strictly disabled in production via `import.meta.env.DEV` and `process.env.NODE_ENV` checks.
+- **RBAC (Role Based Access Control)**:
+  - Six roles defined: `Admin`, `Producer`, `External Producer`, `Production Assistant`, `Accountant`, `Crew`.
+  - Frontend navigation and UI actions are filtered based on the roles contained in the JWT.
+  - Backend middleware `requireAuth` and `requireRole` protect all sensitive API routes.
+
+### 2. Backend Services & Integration
 - **Express Server**: Orchestrates RESTful communication, validation, and data persistence.
-- **Prisma Client**: Managed via PostgreSQL adapter for type-safe database queries.
-- **NextcloudService**: A high-level abstraction for WebDAV operations:
-  - **Dynamic Feed**: Unlike initial versions, project documents are no longer stored in the database. The service fetches live directory contents in real-time.
-  - **Contextual Uploads**: Files are uploaded directly to current navigation paths.
-  - **Secure Proxying**: Backend handles authentication with Nextcloud, keeping credentials away from the client.
+- **NextcloudService**: A high-level abstraction for WebDAV operations.
+- **Export Service**: 
+  - Generates versioned PDF and CSV snapshots of project requirements.
+  - Uses `pdfkit-table` for robust, stream-based server-side PDF generation.
+  - Files are stored in `backend/exports/` and tracked in the database for historical re-downloading.
 
-### 2. Database Design & Taxonomies
-The schema leverages complex relational chains to support professional production workflows:
-- **Personnel**: Advanced `CrewMember` model with multi-contact labeling, logistical specs, and corporate affiliations.
-- **Companies**: Corporate database linked via many-to-many relationship with Crew Members, allowing for talent grouping by employer/representation.
-- **Logistics (Needs)**: Categorized physical requirements with quantity tracking and smart sub-category grouping.
-- **Intelligence (Debriefs)**: Persistent feedback system with sentiment analysis (Positive, Negative, etc.) and status tracking (Resolved/Important).
-- **Taxonomy Management**: A unified `merge` and `rename` logic allows for global cleanup of categories, skills, and project phases.
+### 3. Database Design & Taxonomies
+- **Advanced Crewing**:
+  - `Position` model now supports `quantity` and role-specific dates.
+  - **Skill-Based Allocation**: Personnel allocation is strictly filtered by the skills required for a position.
+  - **7-Stage Workflow**: Bookings follow a detailed lifecycle from `PROPOSED` to `CONFIRMED` or `CANCELLED`.
+- **Project Intelligence**: Dedicated "Links" model with support for auto-fetching page titles via backend scraping (`axios`).
 
-### 3. Frontend Architecture
-- **Tabbed Navigation Pattern**: Heavy data entities (Crew, Projects) utilize a persistent tabbed modal to maintain context (Overview, Schedule, Debrief, etc.).
-- **Smart UI Logic**:
-  - **Gantt View**: Automated timeline anchoring based on project start dates.
-  - **Global Overlays**: Image previews are rendered using fixed positioning to avoid overflow clipping in scrollable containers.
-  - **Search-Driven Affiliation**: Large dataset management using 3-character search thresholds for linking companies and crew.
+### 4. Frontend Architecture
+- **Tabbed Navigation Pattern**: Modular interface for complex entities.
+- **Interactive Embeds**: The "Links" tab uses intelligent URL parsing to provide collapsible previews for YouTube, Twitch, Vimeo, and Spotify without leaving the application.
+- **Metrics & Dashboards**:
+  - Real-time calculation of "Crew Fill Rate" (Confirmed vs Needed) displayed as progress bars on project tiles and list views.
+  - Searchable, date-prioritized project selectors for cross-project booking management.
 
 ## Key Design Patterns
-- **Local Edit Buffering**: Complex editing (e.g., Debriefs) uses a temporary local state to prevent premature saving during dropdown/checkbox interactions.
-- **Dynamic Anchoring**: The timeline view intelligently centers on the project's operational window, providing instant relevance for future productions.
-- **Source of Truth (Files)**: The application treats Nextcloud as the absolute source of truth for files, eliminating database sync issues.
+- **Dual-Mode Provider**: The `AuthProvider` switches between real OIDC and Mock data based on the environment, ensuring seamless local development.
+- **Stream-Based Exports**: Using streams for PDF generation to minimize memory footprint on the backend.
+- **Source of Truth (Files)**: Nextcloud remains the source for operational documents, while the local `exports/` folder handles system-generated snapshots.

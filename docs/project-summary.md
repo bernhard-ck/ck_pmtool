@@ -19,43 +19,46 @@
 - **Automated Workflow**: Folder structure: `[Root]/ck-projectmanagement/projects/[ProjectName]`.
 - **Tabbed Interface**: Developed a modular project detail modal (Overview, Crewing, Documents, Needs, Assets, Schedule).
 
-### Phase 4: Production Requirements (Needs) (Current)
+### Phase 4: Production Requirements (Needs) (April 18, 2026)
 - **Logistics Logic**: Categorized requirements system with "Learn-as-you-go" suggestions.
-- **Smart Date Adjustment**: Implemented single-day shifting (+/-) for production dates to allow rapid scheduling adjustments.
+- **Smart Date Adjustment**: Implemented single-day shifting (+/-) for production dates.
+
+### Phase 5: Auth, Exports & Advanced Crewing (April 19, 2026 - Current)
+- **Identity & RBAC**: Integrated Keycloak OIDC with 6 distinct roles (Admin, Producer, External Producer, Assistant, Accountant, Crew).
+- **Secure Dev Mode**: Implemented a "Mock Auth" system for rapid local development, explicitly secured against production use.
+- **Crewing Intelligence**: Overhauled positions with quantity tracking and strict skill-based allocation.
+- **Document Generation**: Integrated `pdfkit-table` for professional PDF/CSV exports of project requirements with version history.
+- **Project Links**: Added dedicated "Links" tab with smart title auto-fetching and collapsible media embeds (YouTube, Twitch, etc.).
 
 ## 3. Technical Insights & Architecture Patterns
 
-### A. Large Component Management
-- **Insight**: Large React components (e.g., `ProjectDashboard.tsx` at ~420+ lines) can hit output limits in CLI/Agent environments, leading to truncation and `PARSE_ERROR`.
-- **Strategy**: Break down complex UI into smaller sub-components or use sequential `cat` append operations to ensure file integrity during automated edits.
+### A. Authentication & Security
+- **Pattern**: JWT verification middleware with a dual-mode AuthProvider.
+- **Insight**: Decoupling the real OIDC flow from a developer bypass ensures speed during testing without compromising the production security posture.
 
-### B. Database & ORM Strategy (Prisma)
-- **Pattern**: Using many-to-many relations effectively (e.g., Projects <-> Tags) and complex one-to-many chains (Project -> Position -> Booking -> CrewMember).
-- **Insight**: Cascading deletes and explicit status updates (Pencil/Confirmed) are critical for data integrity in production scheduling.
+### B. Scalable Crewing Logic
+- **Pattern**: Filtering talent allocation based on many-to-many skill relations.
+- **Insight**: Auto-syncing position roles into global skills ensures the database grows organically with the production team's terminology.
 
-### C. Backend Proxying (Nextcloud/WebDAV)
-- **Pattern**: The backend acts as a proxy for file operations. This abstracts credentials from the client and allows for automated folder scaffolding.
-- **Insight**: Sanitizing project names for folder paths (removing special characters) is essential to prevent WebDAV errors.
-
-### D. UI/UX "Smart Labels" & Interactive Feedback
-- **Pattern**: Responsive tab labels that truncate or change icons based on viewport size.
-- **Visuals**: Use of "glowing" status indicators (e.g., pulsing green for CONFIRMED) and uppercase tracking for a "Technical/Production" aesthetic.
+### C. File Export & Versioning
+- **Pattern**: Server-side generation using streams (`pdfkit`) combined with database tracking for version history.
+- **Insight**: Storing previous exports ensures "snapshot" integrity when production requirements change over time.
 
 ## 4. Current Architecture State
 
 ### Backend
-- **Prisma Schema**: Expanded to include `SystemSetting` for global suggestions and `ProjectNeed` for logistics.
-- **Environment**: Managed via `.env` with strict credential protection.
+- **Prisma Schema**: Expanded with `ProjectLink`, `ProjectExport`, and updated `Position` models.
+- **Security**: All API routes (except `/health`) are protected by JWT verification.
 
 ### Frontend
-- **Routing**: `react-router-dom` handles persistent URLs (`/projects`, `/crew`, etc.).
-- **Components**: Atomic design with reusable `LocationInput` (OpenStreetMap Nominatim) and `AutocompleteInput`.
+- **Auth Layer**: Global `AuthProvider` handles token injection for all Axios calls.
+- **RBAC**: Sidebar and navigation items are dynamically filtered based on Keycloak roles.
 
 ## 5. Future Roadmap
 1. **Assets Module**: Version tracking for media files.
 2. **Global Schedule**: Multi-project calendar view.
 3. **Conflict Detection**: Automated alerts for crew double-bookings.
-4. **Settings Sync**: Centralized management of skills and logistics categories.
+4. **Email Integration**: Automated "Availability Requested" notifications to crew.
 
 ---
-*Created: April 18, 2026 | Last Updated: Session 2*
+*Created: April 18, 2026 | Last Updated: Session 3 (April 19, 2026)*

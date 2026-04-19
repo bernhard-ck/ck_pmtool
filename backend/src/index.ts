@@ -903,13 +903,29 @@ app.delete('/api/links/:id', async (req: Request, res: Response) => {
 
 app.post('/api/projects/:projectId/positions', async (req: Request, res: Response) => {
   const { projectId } = req.params;
-  const { role } = req.body;
+  const { role, quantity, startDate, endDate } = req.body;
   try {
+    // Auto-create skill if it doesn't exist
+    if (role) {
+      await prisma.skill.upsert({
+        where: { name: role },
+        update: {},
+        create: { name: role }
+      });
+    }
+
     const position = await prisma.position.create({
-      data: { role, projectId: parseInt(projectId) }
+      data: { 
+        role, 
+        quantity: parseInt(quantity) || 1,
+        startDate: startDate ? new Date(startDate) : null,
+        endDate: endDate ? new Date(endDate) : null,
+        projectId: parseInt(projectId) 
+      }
     });
     res.status(201).json(position);
   } catch (error) {
+    console.error(error);
     res.status(400).json({ error: 'Failed' });
   }
 });
@@ -922,7 +938,7 @@ app.post('/api/positions/:positionId/book', async (req: Request, res: Response) 
       data: {
         positionId: parseInt(positionId),
         crewMemberId: crewMemberId ? parseInt(crewMemberId) : null,
-        status: status || 'PENCIL',
+        status: status || 'PROPOSED',
         startDate: startDate ? new Date(startDate) : null,
         endDate: endDate ? new Date(endDate) : null,
         notes
@@ -943,6 +959,16 @@ app.patch('/api/bookings/:id', async (req: Request, res: Response) => {
       data: { status, notes }
     });
     res.json(updatedBooking);
+  } catch (error) {
+    res.status(400).json({ error: 'Failed' });
+  }
+});
+
+app.delete('/api/bookings/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  try {
+    await prisma.booking.delete({ where: { id: parseInt(id) } });
+    res.status(204).send();
   } catch (error) {
     res.status(400).json({ error: 'Failed' });
   }

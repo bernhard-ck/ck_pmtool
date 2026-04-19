@@ -105,7 +105,7 @@ async function main() {
     data: {
       positionId: pos2.id,
       crewMemberId: crew2.id,
-      status: 'PENCIL',
+      status: 'PENCILED',
       notes: 'Awaiting confirmation on availability for Day 2'
     }
   });

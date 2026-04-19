@@ -13,12 +13,23 @@ interface ProjectDate { id?: number; label: string; startDate: string; endDate: 
 interface ProjectNeed { id: number; name: string; quantity: number; category: string; subCategory?: string; location?: string; fromDate?: string; untilDate?: string; }
 interface ProjectDebrief { id: number; content: string; category: string; sentiment: string; resolved: boolean; important: boolean; createdAt: string; }
 interface ProjectLink { id: number; title: string; url: string; sticky: boolean; createdAt: string; }
+interface Position { id: number; role: string; quantity: number; startDate?: string; endDate?: string; bookings: any[]; }
 interface Project {
   id: number; name: string; description?: string; status: string; location?: string;
   startDate?: string; endDate?: string; archived: boolean; tags: string[];
-  projectDates: ProjectDate[]; positions: any[]; documents: any[]; links: ProjectLink[]; needs: ProjectNeed[]; debriefs: ProjectDebrief[];
+  projectDates: ProjectDate[]; positions: Position[]; documents: any[]; links: ProjectLink[]; needs: ProjectNeed[]; debriefs: ProjectDebrief[];
 }
 type ProjectTab = 'info' | 'crew' | 'files' | 'links' | 'needs' | 'assets' | 'schedule' | 'debrief';
+
+const getProjectMetrics = (project: Project) => {
+  const totalPositions = project.positions.reduce((acc, pos) => acc + (pos.quantity || 1), 0);
+  const confirmedBookings = project.positions.reduce((acc, pos) => {
+    return acc + pos.bookings.filter(b => b.status === 'CONFIRMED').length;
+  }, 0);
+  const openPositions = Math.max(0, totalPositions - confirmedBookings);
+  const fillPercentage = totalPositions > 0 ? Math.round((confirmedBookings / totalPositions) * 100) : 0;
+  return { totalPositions, confirmedBookings, openPositions, fillPercentage };
+};
 
 const AutocompleteInput: React.FC<{
   label: string; placeholder: string; suggestions: string[]; onSelect: (val: string) => void; 
@@ -164,6 +175,13 @@ const ProjectDashboard: React.FC = () => {
   const [formData, setFormData] = useState(initialFormState);
   const [newTag, setNewTag] = useState('');
   const STATUS_OPTIONS = ['All', 'Lead', 'Planning', 'In Progress', 'Completed', 'On Hold'];
+  const BOOKING_STATUS_OPTIONS = [
+    'PROPOSED', 'AVAILABILITY_REQUESTED', 'PENCILED', 'CONFIRMED', 'DECLINED', 'CANCELLED_BY_CREW', 'CANCELLED_BY_PRODUCER'
+  ];
+
+  const [isAddingPosition, setIsAddingPosition] = useState(false);
+  const [newPositionData, setNewPositionData] = useState({ role: '', quantity: 1, startDate: '', endDate: '' });
+  const [globalSkills, setGlobalSkills] = useState<string[]>([]);
 
   const fetchProjects = useCallback(async () => {
     setLoading(true);
@@ -174,8 +192,22 @@ const ProjectDashboard: React.FC = () => {
   }, [searchTerm, filterStatus, filterTag, showArchived]);
 
   const fetchSuggestions = async () => {
-    try { const res = await axios.get('http://localhost:3001/api/settings/needs/suggestions'); setNeedsSuggestions(res.data); } catch (error) { console.error(error); }
+    try { 
+      const [needsRes, skillsRes] = await Promise.all([
+        axios.get('http://localhost:3001/api/settings/needs/suggestions'),
+        axios.get('http://localhost:3001/api/settings/skills')
+      ]);
+      setNeedsSuggestions(needsRes.data); 
+      setGlobalSkills(skillsRes.data.map((s: any) => s.name));
+    } catch (error) { console.error(error); }
   };
+
+  const fetchCrew = useCallback(async () => {
+    try {
+      const res = await axios.get('http://localhost:3001/api/crew');
+      setAllCrew(res.data);
+    } catch (error) { console.error(error); }
+  }, []);
 
   const fetchPhases = async () => {
     try { const res = await axios.get('http://localhost:3001/api/settings/phases'); setGlobalPhases(res.data); } catch (error) { console.error(error); }
@@ -352,11 +384,17 @@ const ProjectDashboard: React.FC = () => {
     try { await axios.patch(`http://localhost:3001/api/bookings/${bookingId}`, { status }); if (selectedProject) handleViewDetails(selectedProject.id, true); } catch (error) { console.error(error); }
   };
   const handleAllocateCrew = async (positionId: number, crewMemberId: number) => {
-    try { await axios.post(`http://localhost:3001/api/positions/${positionId}/book`, { crewMemberId, status: 'PENCIL' }); if (selectedProject) handleViewDetails(selectedProject.id, true); } catch (error) { console.error(error); }
+    try { await axios.post(`http://localhost:3001/api/positions/${positionId}/book`, { crewMemberId, status: 'PROPOSED' }); if (selectedProject) handleViewDetails(selectedProject.id, true); } catch (error) { console.error(error); }
   };
-  const handleAddPosition = async (role: string) => {
-    if (!selectedProject || !role) return;
-    try { await axios.post(`http://localhost:3001/api/projects/${selectedProject.id}/positions`, { role }); handleViewDetails(selectedProject.id, true); } catch (error) { console.error(error); }
+  const handleAddPosition = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedProject || !newPositionData.role) return;
+    try {
+      await axios.post(`http://localhost:3001/api/projects/${selectedProject.id}/positions`, newPositionData);
+      setIsAddingPosition(false);
+      setNewPositionData({ role: '', quantity: 1, startDate: '', endDate: '' });
+      handleViewDetails(selectedProject.id, true);
+    } catch (error) { alert('Failed to add position.'); }
   };
   const addTag = () => { if (newTag && !formData.tags.includes(newTag)) { setFormData({ ...formData, tags: [...formData.tags, newTag] }); setNewTag(''); } };
   const removeTag = (tagToRemove: string) => { setFormData({ ...formData, tags: formData.tags.filter(t => t !== tagToRemove) }); };
@@ -946,41 +984,189 @@ const ProjectDashboard: React.FC = () => {
 
               {activeTab === 'crew' && (
                 <div className="space-y-8 animate-in fade-in duration-300">
-                  <div className="flex justify-between items-center bg-blue-50/50 p-8 rounded-[2rem] border border-blue-100/50 shadow-inner">
-                    <div><h4 className="font-black text-blue-900 uppercase tracking-widest text-sm">Personnel & Bookings</h4><p className="text-[10px] text-blue-700/60 font-black uppercase tracking-widest mt-1">Manage project-specific roles and allocations.</p></div>
-                    <button onClick={() => { const role = prompt('Enter role name:'); if (role) handleAddPosition(role); }} className="bg-blue-600 text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-3 hover:bg-blue-700 transition shadow-xl shadow-blue-100"><Plus size={16} /> New Position</button>
+                  <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-blue-50/30 p-8 rounded-[2rem] border border-blue-100/50 shadow-inner gap-6">
+                    <div className="flex items-center gap-4">
+                      <div className="p-3 bg-blue-600 text-white rounded-2xl shadow-lg"><UsersIcon size={24} /></div>
+                      <div>
+                        <h4 className="font-black text-blue-900 uppercase tracking-widest text-sm">Personnel & Bookings</h4>
+                        <p className="text-[10px] text-blue-700/60 font-black uppercase tracking-widest mt-1">Manage project-specific roles and allocations.</p>
+                      </div>
+                    </div>
+                    <button 
+                      onClick={() => { setIsAddingPosition(!isAddingPosition); setNewPositionData({ role: '', quantity: 1, startDate: '', endDate: '' }); }}
+                      className="bg-blue-600 text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-3 hover:bg-blue-700 transition shadow-xl shadow-blue-100"
+                    >
+                      {isAddingPosition ? <X size={16} /> : <Plus size={16} />} {isAddingPosition ? 'Cancel' : 'New Position'}
+                    </button>
                   </div>
-                  <div className="grid grid-cols-1 gap-6">
-                    {selectedProject.positions.length === 0 ? <div className="p-32 text-center text-gray-300 font-black uppercase tracking-[0.3em] text-xs bg-gray-50/30 rounded-[3rem] border-2 border-dashed border-gray-100">No positions created yet.</div> : selectedProject.positions.map((pos: any) => (
-                      <div key={pos.id} className="p-8 bg-white border border-gray-100 rounded-[2.5rem] shadow-sm hover:shadow-md transition-shadow">
-                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-8">
-                          <div className="flex-1 space-y-6">
-                            <div className="flex items-center gap-3"><span className="text-xl font-black text-gray-900 uppercase tracking-tight">{pos.role}</span><span className="text-[9px] font-black text-gray-400 bg-gray-50 px-2.5 py-1 rounded-full uppercase tracking-[0.2em] border border-gray-100">Project Role</span></div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                              {pos.bookings.length === 0 ? <div className="flex items-center gap-3 text-[10px] font-black text-amber-600 bg-amber-50/50 w-fit px-4 py-2 rounded-xl border border-amber-100 uppercase tracking-widest"><Clock size={14} /> UNALLOCATED POSITION</div> : pos.bookings.map((booking: any) => (
-                                <div key={booking.id} className="flex items-center justify-between bg-white border border-gray-100 p-4 rounded-2xl shadow-sm">
-                                  <div className="flex items-center gap-4">
-                                    <div className={`w-3 h-3 rounded-full ${booking.status === 'CONFIRMED' ? 'bg-green-500 shadow-[0_0_12px_rgba(34,197,94,0.5)]' : booking.status === 'PENCIL' ? 'bg-amber-500 shadow-[0_0_12px_rgba(245,158,11,0.5)]' : 'bg-red-500 shadow-[0_0_12px_rgba(239,68,68,0.5)]'}`} />
-                                    <div>
-                                      <div className="text-sm font-black text-gray-900 uppercase tracking-tight">{booking.crewMember ? `${booking.crewMember.firstName} ${booking.crewMember.lastName}` : 'System Error'}</div>
-                                      <div className="text-[9px] text-gray-400 font-black uppercase tracking-widest mt-0.5">{booking.status}</div>
-                                    </div>
-                                  </div>
-                                  <div className="flex items-center gap-2">
-                                    <button onClick={() => handleUpdateBookingStatus(booking.id, 'CONFIRMED')} className="p-2 text-gray-300 hover:text-green-600 transition"><CheckCircle size={22} /></button>
-                                    <button onClick={() => handleUpdateBookingStatus(booking.id, 'CANCELLED')} className="p-2 text-gray-300 hover:text-red-500 transition"><XCircle size={22} /></button>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                          <div className="shrink-0 bg-gray-50/50 p-6 rounded-[2rem] border border-gray-100 shadow-inner">
-                            <h5 className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-3 ml-1">Allocate Personnel</h5>
-                            <select className="text-xs font-bold border border-gray-200 rounded-xl px-4 py-3 bg-white w-full md:w-56 outline-none focus:ring-2 focus:ring-blue-500 shadow-sm uppercase" onChange={(e) => { if (e.target.value) handleAllocateCrew(pos.id, Number(e.target.value)); }} defaultValue=""><option value="" disabled>SELECT CREW MEMBER...</option>{allCrew.map(c => <option key={c.id} value={c.id}>{c.displayName || `${c.firstName} ${c.lastName}`.toUpperCase()} ({c.type})</option>)}</select>
-                          </div>
+
+                  {isAddingPosition && (
+                    <form onSubmit={handleAddPosition} className="bg-white p-10 rounded-[2.5rem] border-2 border-blue-100 shadow-xl space-y-8 animate-in slide-in-from-top-4 duration-300">
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                        <AutocompleteInput 
+                          label="Role / Skill" 
+                          placeholder="e.g. Director" 
+                          suggestions={globalSkills} 
+                          icon={<Briefcase size={12} />} 
+                          value={newPositionData.role} 
+                          onChange={(val) => setNewPositionData({...newPositionData, role: val})} 
+                          onSelect={(val) => setNewPositionData({...newPositionData, role: val})} 
+                        />
+                        <div className="space-y-1">
+                          <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1">Quantity</label>
+                          <input 
+                            type="number" min="1" 
+                            className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500" 
+                            value={newPositionData.quantity} 
+                            onChange={(e) => setNewPositionData({...newPositionData, quantity: parseInt(e.target.value) || 1})}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1">Start Date</label>
+                          <input 
+                            type="date" 
+                            className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500" 
+                            value={newPositionData.startDate} 
+                            onChange={(e) => setNewPositionData({...newPositionData, startDate: e.target.value})}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1">End Date</label>
+                          <input 
+                            type="date" 
+                            className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500" 
+                            value={newPositionData.endDate} 
+                            onChange={(e) => setNewPositionData({...newPositionData, endDate: e.target.value})}
+                          />
                         </div>
                       </div>
-                    ))}
+                      <div className="flex justify-end">
+                        <button type="submit" className="bg-blue-600 text-white px-10 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] shadow-lg hover:bg-blue-700 transition">Initialize Position</button>
+                      </div>
+                    </form>
+                  )}                  <div className="grid grid-cols-1 gap-6">
+                    {selectedProject.positions.length === 0 ? (
+                      <div className="p-32 text-center text-gray-300 font-black uppercase tracking-[0.3em] text-xs bg-gray-50/30 rounded-[3rem] border-2 border-dashed border-gray-100">
+                        No positions created yet.
+                      </div>
+                    ) : (
+                      selectedProject.positions.map((pos: Position) => {
+                        const confirmedCount = pos.bookings.filter(b => b.status === 'CONFIRMED').length;
+                        const fillRate = Math.round((confirmedCount / (pos.quantity || 1)) * 100);
+                        
+                        return (
+                          <div key={pos.id} className="p-8 bg-white border border-gray-100 rounded-[2.5rem] shadow-sm hover:shadow-md transition-shadow">
+                            <div className="flex flex-col space-y-8">
+                              {/* Position Header */}
+                              <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-gray-50">
+                                <div className="space-y-2">
+                                  <div className="flex items-center gap-3">
+                                    <span className="text-xl font-black text-gray-900 uppercase tracking-tight">{pos.role}</span>
+                                    <span className={`text-[9px] font-black px-2.5 py-1 rounded-full uppercase tracking-[0.2em] border ${confirmedCount >= (pos.quantity || 1) ? 'bg-green-50 text-green-600 border-green-100' : 'bg-blue-50 text-blue-600 border-blue-100'}`}>
+                                      {pos.quantity || 1} Needed
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                                    <div className="flex items-center gap-1.5"><Calendar size={12} /> {formatDate(pos.startDate)} — {formatDate(pos.endDate)}</div>
+                                    <div className="w-1 h-1 rounded-full bg-gray-200" />
+                                    <div className={confirmedCount >= (pos.quantity || 1) ? 'text-green-500' : 'text-amber-500'}>{confirmedCount} / {pos.quantity || 1} Confirmed ({fillRate}%)</div>
+                                  </div>
+                                </div>
+                                
+                                <div className="shrink-0 bg-gray-50/50 p-6 rounded-[2rem] border border-gray-100 shadow-inner min-w-[300px]">
+                                  <h5 className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-3 ml-1 flex items-center gap-2">
+                                    <UserPlus size={12} /> Allocate Qualified Personnel
+                                  </h5>
+                                  <select 
+                                    className="text-xs font-bold border border-gray-200 rounded-xl px-4 py-3 bg-white w-full outline-none focus:ring-2 focus:ring-blue-500 shadow-sm uppercase transition-all"
+                                    onChange={(e) => { if (e.target.value) handleAllocateCrew(pos.id, Number(e.target.value)); e.target.value = ""; }}
+                                    defaultValue=""
+                                  >
+                                    <option value="" disabled>SELECT QUALIFIED CREW...</option>
+                                    {allCrew
+                                      .filter(c => c.skills.some((s: any) => s.name.toLowerCase() === pos.role.toLowerCase()))
+                                      .map(c => (
+                                        <option key={c.id} value={c.id}>
+                                          {c.displayName || `${c.firstName} ${c.lastName}`.toUpperCase()}
+                                        </option>
+                                      ))
+                                    }
+                                  </select>
+                                  <div className="mt-2 text-[8px] font-black text-gray-300 uppercase tracking-tighter text-right">
+                                    Only showing crew with "{pos.role}" skill
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Bookings Grid */}
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                {pos.bookings.length === 0 ? (
+                                  <div className="col-span-full py-12 text-center border-2 border-dashed border-gray-50 rounded-[2rem]">
+                                    <div className="text-[10px] font-black text-gray-300 uppercase tracking-widest">No candidates allocated to this position yet.</div>
+                                  </div>
+                                ) : (
+                                  pos.bookings.map((booking: any) => {
+                                    const getStatusStyles = (status: string) => {
+                                      switch(status) {
+                                        case 'CONFIRMED': return 'bg-green-500 shadow-[0_0_12px_rgba(34,197,94,0.4)]';
+                                        case 'PENCILED': return 'bg-amber-500 shadow-[0_0_12px_rgba(245,158,11,0.4)]';
+                                        case 'AVAILABILITY_REQUESTED': return 'bg-amber-300';
+                                        case 'PROPOSED': return 'bg-blue-500 shadow-[0_0_12px_rgba(59,130,246,0.4)]';
+                                        case 'DECLINED': return 'bg-red-400';
+                                        case 'CANCELLED_BY_CREW': return 'bg-red-600';
+                                        case 'CANCELLED_BY_PRODUCER': return 'bg-gray-500';
+                                        default: return 'bg-gray-200';
+                                      }
+                                    };
+
+                                    return (
+                                      <div key={booking.id} className="flex flex-col p-5 bg-white border border-gray-100 rounded-3xl shadow-sm hover:shadow-md transition-all group">
+                                        <div className="flex justify-between items-start mb-4">
+                                          <div className="flex items-center gap-3">
+                                            <div className={`w-2.5 h-2.5 rounded-full ${getStatusStyles(booking.status)}`} />
+                                            <div>
+                                              <div className="text-sm font-black text-gray-900 uppercase tracking-tight truncate max-w-[120px]">
+                                                {booking.crewMember ? (booking.crewMember.displayName || `${booking.crewMember.firstName} ${booking.crewMember.lastName}`) : 'Unknown'}
+                                              </div>
+                                              <div className="text-[8px] text-gray-400 font-black uppercase tracking-widest mt-0.5">{booking.status.replace(/_/g, ' ')}</div>
+                                            </div>
+                                          </div>
+                                          <button 
+                                            onClick={async () => {
+                                              if(window.confirm('Remove this booking?')) {
+                                                try {
+                                                  await axios.delete(`http://localhost:3001/api/bookings/${booking.id}`);
+                                                  handleViewDetails(selectedProject.id, true);
+                                                } catch(e) { alert('Failed to remove'); }
+                                              }
+                                            }}
+                                            className="p-1.5 text-gray-200 hover:text-red-500 transition-colors"
+                                          >
+                                            <X size={14} />
+                                          </button>
+                                        </div>
+                                        
+                                        <div className="mt-auto pt-4 border-t border-gray-50">
+                                          <select 
+                                            className="w-full text-[9px] font-black uppercase tracking-widest bg-gray-50 border-none rounded-lg px-2 py-1.5 outline-none focus:ring-1 focus:ring-blue-500"
+                                            value={booking.status}
+                                            onChange={(e) => handleUpdateBookingStatus(booking.id, e.target.value)}
+                                          >
+                                            {BOOKING_STATUS_OPTIONS.map(opt => (
+                                              <option key={opt} value={opt}>{opt.replace(/_/g, ' ')}</option>
+                                            ))}
+                                          </select>
+                                        </div>
+                                      </div>
+                                    );
+                                  })
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
                   </div>
                 </div>
               )}
@@ -1206,10 +1392,30 @@ const ProjectDashboard: React.FC = () => {
                   <div className="text-sm text-gray-500 line-clamp-3 leading-relaxed font-medium">
                     {project.description || 'Internal production notes remain confidential.'}
                   </div>
-                </div>
+                  </div>
 
-                <div className="flex justify-between items-center pt-6 border-t border-gray-50 relative z-10">
-                  <div className="flex flex-col">
+                  {(() => {
+                  const { openPositions, fillPercentage } = getProjectMetrics(project);
+                  return (
+                    <div className="mb-6 relative z-10 space-y-2">
+                      <div className="flex justify-between items-end">
+                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Crewing Status</span>
+                        <span className={`text-[10px] font-black uppercase tracking-widest ${openPositions > 0 ? 'text-amber-600' : 'text-green-600'}`}>
+                          {openPositions} OPEN POSITIONS
+                        </span>
+                      </div>
+                      <div className="w-full bg-gray-100 h-2.5 rounded-full overflow-hidden shadow-inner border border-gray-50">
+                        <div 
+                          className={`h-full transition-all duration-1000 ${fillPercentage === 100 ? 'bg-green-500' : 'bg-blue-600 shadow-[0_0_10px_rgba(37,99,235,0.4)]'}`}
+                          style={{ width: `${fillPercentage}%` }}
+                        />
+                      </div>
+                      <div className="text-right text-[8px] font-black text-gray-300 uppercase tracking-[0.2em]">{fillPercentage}% FILLED</div>
+                    </div>
+                  );
+                  })()}
+
+                  <div className="flex justify-between items-center pt-6 border-t border-gray-50 relative z-10">                  <div className="flex flex-col">
                     <span className="text-[8px] text-gray-300 font-black uppercase tracking-[0.2em] mb-1">Production Stage</span>
                     <span className={`text-[9px] font-black px-3 py-1 rounded-full uppercase tracking-widest border shadow-sm ${project.status === 'Lead' ? 'bg-purple-50 text-purple-600 border-purple-100' : project.status === 'In Progress' ? 'bg-green-50 text-green-600 border-green-100' : 'bg-blue-50 text-blue-600 border-blue-100'}`}>{project.status}</span>
                   </div>
@@ -1227,8 +1433,8 @@ const ProjectDashboard: React.FC = () => {
                 <th className="px-10 py-6">Production Identity</th>
                 <th className="px-8 py-6">Timeline & Current Phase</th>
                 <th className="px-8 py-6">Milestones & Tags</th>
-                <th className="px-10 py-6 text-right">Operations</th>
-              </tr>
+                <th className="px-8 py-6">Crewing</th>
+                <th className="px-10 py-6 text-right">Operations</th>              </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {sortedProjects.map(project => {
@@ -1265,9 +1471,28 @@ const ProjectDashboard: React.FC = () => {
                           {project.tags.map(tag => <span key={tag} className="bg-white text-gray-400 border border-gray-200 px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-tighter shadow-sm">{tag}</span>)}
                         </div>
                       </div>
-                    </td>
-                    <td className="px-10 py-8 text-right">
-                      <div className="flex justify-end gap-3 opacity-0 group-hover:opacity-100 transition-all duration-300">
+                      </td>
+                      <td className="px-8 py-8">
+                      {(() => {
+                        const { openPositions, fillPercentage } = getProjectMetrics(project);
+                        return (
+                          <div className="w-32 space-y-1.5">
+                            <div className="flex justify-between items-center text-[8px] font-black uppercase tracking-widest">
+                              <span className="text-gray-400">Filled</span>
+                              <span className={openPositions > 0 ? 'text-amber-600' : 'text-green-600'}>{fillPercentage}%</span>
+                            </div>
+                            <div className="w-full bg-gray-100 h-1.5 rounded-full overflow-hidden border border-gray-50 shadow-inner">
+                              <div 
+                                className={`h-full transition-all duration-1000 ${fillPercentage === 100 ? 'bg-green-500' : 'bg-blue-600'}`}
+                                style={{ width: `${fillPercentage}%` }}
+                              />
+                            </div>
+                            <div className="text-[7px] font-black text-gray-300 uppercase tracking-tighter text-right">{openPositions} OPEN</div>
+                          </div>
+                        );
+                      })()}
+                      </td>
+                      <td className="px-10 py-8 text-right">                      <div className="flex justify-end gap-3 opacity-0 group-hover:opacity-100 transition-all duration-300">
                         <button onClick={() => handleViewDetails(project.id)} className="p-3 text-blue-600 hover:bg-blue-100 rounded-2xl transition-colors shadow-sm bg-white" title="Open File"><FolderOpen size={20} /></button>
                         <button onClick={() => toggleArchiveProject(project)} className="p-3 text-gray-400 hover:bg-gray-100 rounded-2xl transition-colors shadow-sm bg-white">{project.archived ? <RotateCcw size={20} /> : <Archive size={20} />}</button>
                       </div>

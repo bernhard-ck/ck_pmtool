@@ -228,6 +228,9 @@ model ProjectDate {
 model Position {
   id        Int       @id @default(autoincrement())
   role      String
+  quantity  Int       @default(1)
+  startDate DateTime?
+  endDate   DateTime?
   projectId Int
   bookings  Booking[]
   project   Project   @relation(fields: [projectId], references: [id])
@@ -235,7 +238,7 @@ model Position {
 
 model Booking {
   id           Int           @id @default(autoincrement())
-  status       BookingStatus @default(PENCIL)
+  status       BookingStatus @default(PROPOSED)
   positionId   Int
   crewMemberId Int?
   startDate    DateTime?
@@ -253,8 +256,11 @@ enum CrewType {
 }
 
 enum BookingStatus {
-  AVAILABLE
-  PENCIL
+  PROPOSED
+  AVAILABILITY_REQUESTED
+  PENCILED
   CONFIRMED
-  CANCELLED
+  DECLINED
+  CANCELLED_BY_CREW
+  CANCELLED_BY_PRODUCER
 }

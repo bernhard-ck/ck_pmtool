@@ -22,6 +22,10 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 const isDevAuthEnabled = import.meta.env.DEV && import.meta.env.VITE_USE_DEV_AUTH === 'true';
 
 const MockAuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  useEffect(() => {
+    axios.defaults.headers.common['Authorization'] = `Bearer dev-token`;
+  }, []);
+
   const value = useMemo(() => ({
     isAuthenticated: true,
     user: {

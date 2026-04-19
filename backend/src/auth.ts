@@ -35,11 +35,11 @@ declare global {
   }
 }
 
-// SECURE DEV AUTH BYPASS
-// Strictly requires NODE_ENV to NOT be 'production' AND the specific flag to be enabled.
-const isDevAuthEnabled = process.env.NODE_ENV !== 'production' && process.env.USE_DEV_AUTH === 'true';
-
 export const requireAuth = (req: Request, res: Response, next: NextFunction) => {
+  // SECURE DEV AUTH BYPASS
+  // Strictly requires NODE_ENV to NOT be 'production' AND the specific flag to be enabled.
+  const isDevAuthEnabled = process.env.NODE_ENV !== 'production' && process.env.USE_DEV_AUTH === 'true';
+
   if (isDevAuthEnabled) {
     console.log(`[AUTH] Secure Dev Auth Bypass active. Injecting role: ${process.env.DEV_AUTH_ROLE}`);
     req.user = {

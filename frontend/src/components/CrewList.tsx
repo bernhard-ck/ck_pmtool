@@ -104,7 +104,7 @@ const CrewList: React.FC = () => {
   const [selectedMember, setSelectedMember] = useState<CrewMember | null>(null);
 
   const initialFormState = {
-    firstName: '', middleName: '', lastName: '', displayName: '', pronouns: '', birthday: '', type: 'FREELANCER' as const,
+    firstName: '', middleName: '', lastName: '', displayName: '', pronouns: '', birthday: '', type: 'INTERNAL' as const,
     emails: [{ label: 'Work', email: '' }],
     phones: [{ label: 'Mobile', number: '' }],
     addresses: [{ label: 'Home', street: '', city: '', postalCode: '', country: 'Belgium', isHomebase: true }],

@@ -259,21 +259,37 @@ app.get('/api/crew', async (req: Request, res: Response) => {
     });
     res.json(crew);
   } catch (error) {
-    console.error(error);
+    console.error('Error fetching crew:', error);
     res.status(500).json({ error: 'Failed to fetch crew' });
   }
 });
 
 app.post('/api/crew', async (req: Request, res: Response) => {
   try {
-    const { firstName, middleName, lastName, displayName, pronouns, birthday, type, emails, phones, addresses, socials, websites, categories, skills, companies, ...rest } = req.body;
+    const { 
+      firstName, middleName, lastName, displayName, pronouns, birthday, type, 
+      emails, phones, addresses, socials, websites, categories, skills, companies,
+      passportNumber, idNumber, licensePlate, driversLicense, dietary, clothingSize, note
+    } = req.body;
+    
+    console.log('Creating crew member with type:', type);
+    
     const newMember = await prisma.crewMember.create({
       data: {
-        firstName, middleName, lastName, pronouns,
+        firstName, 
+        middleName, 
+        lastName, 
+        pronouns,
         displayName: displayName || `${firstName} ${lastName}`.trim(),
         birthday: birthday ? new Date(birthday) : null,
         type: type || 'FREELANCER',
-        ...rest,
+        passportNumber,
+        idNumber,
+        licensePlate,
+        driversLicense: driversLicense || [],
+        dietary,
+        clothingSize,
+        note,
         emails: { create: emails?.map((e: any) => ({ label: e.label, email: e.email })) || [] },
         phones: { create: phones?.map((p: any) => ({ label: p.label, number: p.number })) || [] },
         addresses: { create: addresses?.map((a: any) => ({ label: a.label, street: a.street, city: a.city, postalCode: a.postalCode, country: a.country, isHomebase: a.isHomebase })) || [] },
@@ -298,7 +314,7 @@ app.post('/api/crew', async (req: Request, res: Response) => {
     });
     res.status(201).json(newMember);
   } catch (error) {
-    console.error(error);
+    console.error('Error creating crew member:', error);
     res.status(400).json({ error: 'Failed to create' });
   }
 });
@@ -307,7 +323,11 @@ app.put('/api/crew/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   const crewId = parseInt(id);
   try {
-    const { firstName, middleName, lastName, displayName, pronouns, birthday, type, emails, phones, addresses, socials, websites, categories, skills, companies, archived, ...rest } = req.body;
+    const { 
+      firstName, middleName, lastName, displayName, pronouns, birthday, type, 
+      emails, phones, addresses, socials, websites, categories, skills, companies, 
+      archived, passportNumber, idNumber, licensePlate, driversLicense, dietary, clothingSize, note
+    } = req.body;
     
     await prisma.crewEmail.deleteMany({ where: { crewMemberId: crewId } });
     await prisma.crewPhone.deleteMany({ where: { crewMemberId: crewId } });
@@ -318,11 +338,21 @@ app.put('/api/crew/:id', async (req: Request, res: Response) => {
     const updated = await prisma.crewMember.update({
       where: { id: crewId },
       data: {
-        firstName, middleName, lastName, pronouns, archived,
+        firstName, 
+        middleName, 
+        lastName, 
+        pronouns, 
+        archived,
         displayName: displayName || `${firstName} ${lastName}`.trim(),
         birthday: birthday ? new Date(birthday) : null,
         type: type || 'FREELANCER',
-        ...rest,
+        passportNumber,
+        idNumber,
+        licensePlate,
+        driversLicense: driversLicense || [],
+        dietary,
+        clothingSize,
+        note,
         emails: { create: emails?.map((e: any) => ({ label: e.label, email: e.email })) || [] },
         phones: { create: phones?.map((p: any) => ({ label: p.label, number: p.number })) || [] },
         addresses: { create: addresses?.map((a: any) => ({ label: a.label, street: a.street, city: a.city, postalCode: a.postalCode, country: a.country, isHomebase: a.isHomebase })) || [] },
@@ -350,7 +380,7 @@ app.put('/api/crew/:id', async (req: Request, res: Response) => {
     });
     res.json(updated);
   } catch (error) {
-    console.error(error);
+    console.error('Update failed:', error);
     res.status(400).json({ error: 'Update failed' });
   }
 });

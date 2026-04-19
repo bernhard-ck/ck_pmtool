@@ -329,56 +329,54 @@ app.put('/api/crew/:id', async (req: Request, res: Response) => {
       archived, passportNumber, idNumber, licensePlate, driversLicense, dietary, clothingSize, note
     } = req.body;
     
-    await prisma.crewEmail.deleteMany({ where: { crewMemberId: crewId } });
-    await prisma.crewPhone.deleteMany({ where: { crewMemberId: crewId } });
-    await prisma.crewAddress.deleteMany({ where: { crewMemberId: crewId } });
-    await prisma.crewSocial.deleteMany({ where: { crewMemberId: crewId } });
-    await prisma.crewWebsite.deleteMany({ where: { crewMemberId: crewId } });
+    // For simple field updates like 'archived', we don't want to wipe relations if they aren't provided
+    if (emails || phones || addresses || socials || websites || categories || skills || companies) {
+      if (emails) await prisma.crewEmail.deleteMany({ where: { crewMemberId: crewId } });
+      if (phones) await prisma.crewPhone.deleteMany({ where: { crewMemberId: crewId } });
+      if (addresses) await prisma.crewAddress.deleteMany({ where: { crewMemberId: crewId } });
+      if (socials) await prisma.crewSocial.deleteMany({ where: { crewMemberId: crewId } });
+      if (websites) await prisma.crewWebsite.deleteMany({ where: { crewMemberId: crewId } });
 
-    const updated = await prisma.crewMember.update({
-      where: { id: crewId },
-      data: {
-        firstName, 
-        middleName, 
-        lastName, 
-        pronouns, 
-        archived,
-        displayName: displayName || `${firstName} ${lastName}`.trim(),
-        birthday: birthday ? new Date(birthday) : null,
-        type: type || 'FREELANCER',
-        passportNumber,
-        idNumber,
-        licensePlate,
-        driversLicense: driversLicense || [],
-        dietary,
-        clothingSize,
-        note,
-        emails: { create: emails?.map((e: any) => ({ label: e.label, email: e.email })) || [] },
-        phones: { create: phones?.map((p: any) => ({ label: p.label, number: p.number })) || [] },
-        addresses: { create: addresses?.map((a: any) => ({ label: a.label, street: a.street, city: a.city, postalCode: a.postalCode, country: a.country, isHomebase: a.isHomebase })) || [] },
-        socials: { create: socials?.map((s: any) => ({ platform: s.platform, handle: s.handle, url: s.url })) || [] },
-        websites: { create: websites?.map((w: any) => ({ label: w.label, url: w.url })) || [] },
-        categories: {
+      const updateData: any = {
+        firstName, middleName, lastName, pronouns, archived,
+        displayName: displayName || (firstName && lastName ? `${firstName} ${lastName}`.trim() : undefined),
+        birthday: birthday ? new Date(birthday) : undefined,
+        type, passportNumber, idNumber, licensePlate, driversLicense, dietary, clothingSize, note,
+        emails: emails ? { create: emails.map((e: any) => ({ label: e.label, email: e.email })) } : undefined,
+        phones: phones ? { create: phones.map((p: any) => ({ label: p.label, number: p.number })) } : undefined,
+        addresses: addresses ? { create: addresses.map((a: any) => ({ label: a.label, street: a.street, city: a.city, postalCode: a.postalCode, country: a.country, isHomebase: a.isHomebase })) } : undefined,
+        socials: socials ? { create: socials.map((s: any) => ({ platform: s.platform, handle: s.handle, url: s.url })) } : undefined,
+        websites: websites ? { create: websites.map((w: any) => ({ label: w.label, url: w.url })) } : undefined,
+        categories: categories ? {
           set: [],
-          connectOrCreate: (categories || []).map((c: string) => ({
-            where: { name: c },
-            create: { name: c }
-          }))
-        },
-        skills: {
+          connectOrCreate: categories.map((c: string) => ({ where: { name: c }, create: { name: c } }))
+        } : undefined,
+        skills: skills ? {
           set: [],
-          connectOrCreate: (skills || []).map((s: string) => ({
-            where: { name: s },
-            create: { name: s }
-          }))
-        },
-        companies: {
+          connectOrCreate: skills.map((s: string) => ({ where: { name: s }, create: { name: s } }))
+        } : undefined,
+        companies: companies ? {
           set: [],
-          connect: (companies || []).map((id: number) => ({ id }))
-        }
-      }
-    });
-    res.json(updated);
+          connect: companies.map((id: number) => ({ id }))
+        } : undefined
+      };
+
+      // Remove undefined values to avoid Prisma errors or unintentional overwrites
+      Object.keys(updateData).forEach(key => updateData[key] === undefined && delete updateData[key]);
+
+      const updated = await prisma.crewMember.update({
+        where: { id: crewId },
+        data: updateData
+      });
+      return res.json(updated);
+    } else {
+      // Simple atomic update for top-level fields
+      const updated = await prisma.crewMember.update({
+        where: { id: crewId },
+        data: { firstName, middleName, lastName, pronouns, archived, type, passportNumber, idNumber, licensePlate, driversLicense, dietary, clothingSize, note }
+      });
+      return res.json(updated);
+    }
   } catch (error) {
     console.error('Update failed:', error);
     res.status(400).json({ error: 'Update failed' });

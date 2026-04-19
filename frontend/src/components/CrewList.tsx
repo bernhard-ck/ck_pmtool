@@ -788,8 +788,20 @@ const CrewList: React.FC = () => {
               )}
             </div>
 
-            <div className="p-8 border-t bg-gray-50 flex justify-end gap-3">
-              {isEditMode ? <><button onClick={() => setIsEditMode(false)} className="px-6 py-2 text-sm font-bold text-gray-400 uppercase">Cancel</button><button onClick={handleUpdateMember} className="px-10 py-3 bg-blue-600 text-white rounded-xl text-sm font-black uppercase shadow-lg shadow-blue-100">Save Changes</button></> : <button onClick={() => setIsDetailsOpen(false)} className="px-10 py-3 bg-gray-900 text-white rounded-xl text-sm font-black uppercase">Close</button>}
+            <div className="p-8 border-t bg-gray-50 flex justify-between items-center gap-3">
+              <div className="flex gap-3">
+                {!isEditMode && selectedMember && (
+                  <>
+                    <button onClick={() => handleDeleteMember(selectedMember.id)} className="px-6 py-3 bg-red-50 text-red-600 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-red-600 hover:text-white transition-all flex items-center gap-2 shadow-sm"><Trash2 size={14} /> Delete Profile</button>
+                    <button onClick={() => toggleArchiveMember(selectedMember)} className="px-6 py-3 bg-gray-100 text-gray-600 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-all flex items-center gap-2 shadow-sm">
+                      {selectedMember.archived ? <><RotateCcw size={14} /> Restore Profile</> : <><Archive size={14} /> Archive Profile</>}
+                    </button>
+                  </>
+                )}
+              </div>
+              <div className="flex gap-3">
+                {isEditMode ? <><button onClick={() => setIsEditMode(false)} className="px-6 py-2 text-sm font-bold text-gray-400 uppercase">Cancel</button><button onClick={handleUpdateMember} className="px-10 py-3 bg-blue-600 text-white rounded-xl text-sm font-black uppercase shadow-lg shadow-blue-100">Save Changes</button></> : <button onClick={() => setIsDetailsOpen(false)} className="px-10 py-3 bg-gray-900 text-white rounded-xl text-sm font-black uppercase">Close</button>}
+              </div>
             </div>
           </div>
         </div>

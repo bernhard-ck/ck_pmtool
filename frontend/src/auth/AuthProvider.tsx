@@ -21,11 +21,12 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 // Only works if Vite is in development mode AND the flag is set.
 const isDevAuthEnabled = import.meta.env.DEV && import.meta.env.VITE_USE_DEV_AUTH === 'true';
 
-const MockAuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  useEffect(() => {
-    axios.defaults.headers.common['Authorization'] = `Bearer dev-token`;
-  }, []);
+// Set initial dev-token if enabled to avoid race conditions with initial fetch calls
+if (isDevAuthEnabled) {
+  axios.defaults.headers.common['Authorization'] = `Bearer dev-token`;
+}
 
+const MockAuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const value = useMemo(() => ({
     isAuthenticated: true,
     user: {

@@ -548,6 +548,7 @@ app.get('/api/projects', async (req: Request, res: Response) => {
     });
     res.json(projects);
   } catch (error) {
+    console.error('FETCH PROJECTS ERROR:', error);
     res.status(500).json({ error: 'Failed' });
   }
 });
@@ -561,13 +562,14 @@ app.get('/api/projects/:id', async (req: Request, res: Response) => {
         positions: { include: { bookings: { include: { crewMember: { include: { emails: true, phones: true } } } } } },
         projectDates: { orderBy: { startDate: 'asc' } },
         needs: true,
+        exports: { orderBy: { createdAt: 'desc' } },
         debriefs: { orderBy: { createdAt: 'desc' } },
-        links: { orderBy: { sticky: 'desc' } },
-        exports: { orderBy: { createdAt: 'desc' } }
+        links: { orderBy: { sticky: 'desc' } }
       }
     });
     res.json(project);
   } catch (error) {
+    console.error('FETCH PROJECT ERROR:', error);
     res.status(500).json({ error: 'Failed' });
   }
 });

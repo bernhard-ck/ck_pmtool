@@ -52,11 +52,14 @@ export const requireAuth = (req: Request, res: Response, next: NextFunction) => 
   }
 
   const authHeader = req.headers.authorization;
+  console.log(`[AUTH] Checking Authorization header: ${authHeader ? 'Present' : 'Missing'}`);
+
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return res.status(401).json({ error: 'Missing or invalid authorization header' });
   }
 
   const token = authHeader.split(' ')[1];
+  console.log(`[AUTH] Verifying token...`);
 
   jwt.verify(token, getKey, {
     audience: process.env.KEYCLOAK_CLIENT_ID,

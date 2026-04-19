@@ -22,7 +22,10 @@ const Sidebar = () => {
     { id: 'settings', label: 'Settings', path: '/settings', icon: <SettingsIcon size={20} />, roles: ['Admin', 'Accountant'] },
   ];
 
-  const filteredNav = navItems.filter(item => user?.roles.some(role => item.roles.includes(role)));
+  const filteredNav = navItems.filter(item => {
+    if (!user || !user.roles) return false;
+    return user.roles.some(role => item.roles.includes(role));
+  });
 
   return (
     <aside className="w-64 bg-blue-900 text-white flex flex-col fixed inset-y-0 left-0">

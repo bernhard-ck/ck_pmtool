@@ -173,6 +173,17 @@ model Project {
   needs        ProjectNeed[]
   debriefs     ProjectDebrief[]
   links        ProjectLink[]
+  exports      ProjectExport[]
+}
+
+model ProjectExport {
+  id          Int      @id @default(autoincrement())
+  filename    String
+  type        String   // "PDF" or "CSV"
+  version     Int
+  projectId   Int
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
 }
 
 model ProjectLink {

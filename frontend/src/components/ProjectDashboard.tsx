@@ -13,11 +13,12 @@ interface ProjectDate { id?: number; label: string; startDate: string; endDate: 
 interface ProjectNeed { id: number; name: string; quantity: number; category: string; subCategory?: string; location?: string; fromDate?: string; untilDate?: string; }
 interface ProjectDebrief { id: number; content: string; category: string; sentiment: string; resolved: boolean; important: boolean; createdAt: string; }
 interface ProjectLink { id: number; title: string; url: string; sticky: boolean; createdAt: string; }
+interface ProjectExport { id: number; filename: string; type: 'PDF' | 'CSV'; version: number; createdAt: string; }
 interface Position { id: number; role: string; quantity: number; startDate?: string; endDate?: string; bookings: any[]; }
 interface Project {
   id: number; name: string; description?: string; status: string; location?: string;
   startDate?: string; endDate?: string; archived: boolean; tags: string[];
-  projectDates: ProjectDate[]; positions: Position[]; documents: any[]; links: ProjectLink[]; needs: ProjectNeed[]; debriefs: ProjectDebrief[];
+  projectDates: ProjectDate[]; positions: Position[]; documents: any[]; links: ProjectLink[]; needs: ProjectNeed[]; debriefs: ProjectDebrief[]; exports: ProjectExport[];
 }
 type ProjectTab = 'info' | 'crew' | 'files' | 'links' | 'needs' | 'assets' | 'schedule' | 'debrief';
 
@@ -141,6 +142,38 @@ const ProjectDashboard: React.FC = () => {
       await axios.delete(`http://localhost:3001/api/links/${id}`);
       if (selectedProject) handleViewDetails(selectedProject.id, true);
     } catch (error) { alert('Delete failed'); }
+  };
+
+  const [isExporting, setIsExporting] = useState(false);
+
+  const handleExportNeeds = async (type: 'PDF' | 'CSV') => {
+    if (!selectedProject) return;
+    setIsExporting(true);
+    try {
+      await axios.post(`http://localhost:3001/api/projects/${selectedProject.id}/exports`, { type });
+      handleViewDetails(selectedProject.id, true);
+    } catch (error) {
+      alert('Export failed');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleDownloadExport = async (id: number, filename: string) => {
+    try {
+      const response = await axios.get(`http://localhost:3001/api/exports/${id}/download`, {
+        responseType: 'blob'
+      });
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', filename);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (error) {
+      alert('Download failed');
+    }
   };
 
   const initialFormState = { name: '', description: '', status: 'Lead', location: '', startDate: '', endDate: '', tags: [] as string[], projectDates: [] as ProjectDate[] };
@@ -503,9 +536,43 @@ const ProjectDashboard: React.FC = () => {
                         <button onClick={() => setNeedsViewMode('list')} className={`p-2 rounded-lg transition-all ${needsViewMode === 'list' ? 'bg-blue-600 text-white shadow-md' : 'text-blue-400 hover:text-blue-600'}`} title="List View"><ListIcon size={18} /></button>
                         <button onClick={() => setNeedsViewMode('gantt')} className={`p-2 rounded-lg transition-all ${needsViewMode === 'gantt' ? 'bg-blue-600 text-white shadow-md' : 'text-blue-400 hover:text-blue-600'}`} title="Timeline View"><ArrowUpDown size={18} className="rotate-90" /></button>
                       </div>
+                      
+                      <div className="group relative">
+                        <button disabled={isExporting} className="bg-gray-100 text-gray-700 px-6 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-3 hover:bg-gray-200 transition shadow-sm disabled:opacity-50">
+                          {isExporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />} 
+                          Export
+                        </button>
+                        <div className="absolute right-0 top-full mt-2 w-48 bg-white border border-gray-100 rounded-2xl shadow-2xl opacity-0 translate-y-2 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto transition-all z-[100] overflow-hidden">
+                          <button onClick={() => handleExportNeeds('PDF')} className="w-full text-left px-6 py-4 text-[10px] font-black uppercase tracking-widest hover:bg-blue-50 text-gray-600 transition-colors flex items-center gap-3 border-b border-gray-50"><FileText size={14} className="text-red-500" /> Save as PDF</button>
+                          <button onClick={() => handleExportNeeds('CSV')} className="w-full text-left px-6 py-4 text-[10px] font-black uppercase tracking-widest hover:bg-blue-50 text-gray-600 transition-colors flex items-center gap-3"><File size={14} className="text-green-500" /> Save as CSV</button>
+                        </div>
+                      </div>
+
                       <button onClick={() => { setNewNeed({ name: '', quantity: 1, category: '', subCategory: '', location: selectedProject.location || '', fromDate: selectedProject.startDate ? selectedProject.startDate.split('T')[0] : '', untilDate: selectedProject.endDate ? selectedProject.endDate.split('T')[0] : '' }); setIsAddingNeed(!isAddingNeed); }} className="bg-blue-600 text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-3 hover:bg-blue-700 transition shadow-xl shadow-blue-100">{isAddingNeed ? <X size={16} /> : <Plus size={16} />} {isAddingNeed ? 'Cancel Entry' : 'Add Requirement'}</button>
                     </div>
                   </div>
+
+                  {selectedProject.exports && selectedProject.exports.length > 0 && (
+                    <div className="bg-gray-50/50 p-6 rounded-[2rem] border border-gray-100/50 shadow-inner">
+                      <h5 className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-4 ml-2">Export History & Versions</h5>
+                      <div className="flex flex-wrap gap-4">
+                        {selectedProject.exports.map((exp) => (
+                          <button 
+                            key={exp.id} 
+                            onClick={() => handleDownloadExport(exp.id, exp.filename)}
+                            className="bg-white border border-gray-200 px-4 py-3 rounded-xl flex items-center gap-3 hover:border-blue-300 hover:shadow-md transition-all group"
+                          >
+                            {exp.type === 'PDF' ? <FileText size={14} className="text-red-500" /> : <File size={14} className="text-green-500" />}
+                            <div className="text-left">
+                              <p className="text-[8px] font-black text-gray-900 uppercase tracking-tighter truncate max-w-[150px]">{exp.filename}</p>
+                              <p className="text-[7px] font-bold text-gray-400 uppercase tracking-widest">Version {exp.version} • {new Date(exp.createdAt).toLocaleString()}</p>
+                            </div>
+                            <Download size={12} className="text-gray-300 group-hover:text-blue-500 transition-colors" />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   {isAddingNeed && (
                     <form onSubmit={handleAddNeed} className="p-8 bg-gray-50 border border-gray-100 rounded-[2.5rem] shadow-sm animate-in zoom-in-95 duration-200">
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

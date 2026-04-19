@@ -9,6 +9,10 @@ import pg from 'pg';
 import axios from 'axios';
 import { NextcloudService } from './nextcloud';
 import { requireAuth } from './auth';
+import fs from 'fs';
+import { jsPDF } from 'jspdf';
+import 'jspdf-autotable';
+import Papa from 'papaparse';
 
 dotenv.config();
 
@@ -558,7 +562,8 @@ app.get('/api/projects/:id', async (req: Request, res: Response) => {
         projectDates: { orderBy: { startDate: 'asc' } },
         needs: true,
         debriefs: { orderBy: { createdAt: 'desc' } },
-        links: { orderBy: { sticky: 'desc' } }
+        links: { orderBy: { sticky: 'desc' } },
+        exports: { orderBy: { createdAt: 'desc' } }
       }
     });
     res.json(project);
@@ -831,6 +836,100 @@ app.delete('/api/debriefs/:id', async (req: Request, res: Response) => {
     res.status(204).send();
   } catch (error) {
     res.status(400).json({ error: 'Failed' });
+  }
+});
+
+// --- Project Export Management ---
+app.post('/api/projects/:id/exports', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { type } = req.body; // "PDF" or "CSV"
+  
+  if (!['PDF', 'CSV'].includes(type)) {
+    return res.status(400).json({ error: 'Invalid export type' });
+  }
+
+  try {
+    const project = await prisma.project.findUnique({
+      where: { id: parseInt(id) },
+      include: { needs: true, exports: true }
+    });
+
+    if (!project) return res.status(404).json({ error: 'Project not found' });
+
+    const version = project.exports.filter(e => e.type === type).length + 1;
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const filename = `Project_Needs_${project.name.replace(/[^a-z0-9]/gi, '_')}_v${version}_${timestamp}.${type.toLowerCase()}`;
+    const filePath = path.join(__dirname, '../exports', filename);
+
+    if (type === 'CSV') {
+      const csvData = project.needs.map(need => ({
+        Name: need.name,
+        Quantity: need.quantity,
+        Category: need.category,
+        SubCategory: need.subCategory || '',
+        Location: need.location || '',
+        From: need.fromDate ? new Date(need.fromDate).toLocaleDateString() : '',
+        Until: need.untilDate ? new Date(need.untilDate).toLocaleDateString() : ''
+      }));
+      const csv = Papa.unparse(csvData);
+      fs.writeFileSync(filePath, csv);
+    } else {
+      const doc = new jsPDF();
+      doc.setFontSize(18);
+      doc.text(`Project Needs: ${project.name}`, 14, 22);
+      doc.setFontSize(11);
+      doc.setTextColor(100);
+      doc.text(`Version: ${version} | Generated: ${new Date().toLocaleString()}`, 14, 30);
+      
+      const tableData = project.needs.map(n => [
+        n.name, 
+        n.quantity.toString(), 
+        n.category, 
+        n.subCategory || '-', 
+        n.fromDate ? new Date(n.fromDate).toLocaleDateString() : '-',
+        n.untilDate ? new Date(n.untilDate).toLocaleDateString() : '-'
+      ]);
+
+      (doc as any).autoTable({
+        startY: 40,
+        head: [['Need', 'Qty', 'Category', 'Sub-Category', 'From', 'Until']],
+        body: tableData,
+        theme: 'striped',
+        headStyles: { fillColor: [37, 99, 235] }
+      });
+
+      const pdfBuffer = doc.output('arraybuffer');
+      fs.writeFileSync(filePath, Buffer.from(pdfBuffer));
+    }
+
+    const newExport = await prisma.projectExport.create({
+      data: {
+        filename,
+        type,
+        version,
+        projectId: project.id
+      }
+    });
+
+    res.status(201).json(newExport);
+  } catch (error) {
+    console.error('EXPORT ERROR:', error);
+    res.status(500).json({ error: 'Failed to generate export' });
+  }
+});
+
+app.get('/api/exports/:id/download', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  try {
+    const exportRecord = await prisma.projectExport.findUnique({ where: { id: parseInt(id) } });
+    if (!exportRecord) return res.status(404).json({ error: 'Export not found' });
+
+    const filePath = path.join(__dirname, '../exports', exportRecord.filename);
+    if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'File not found on server' });
+
+    res.download(filePath, exportRecord.filename);
+  } catch (error) {
+    res.status(500).json({ error: 'Download failed' });
   }
 });
 

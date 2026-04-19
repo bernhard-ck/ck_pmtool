@@ -6,6 +6,7 @@ import path from 'path';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import pg from 'pg';
+import axios from 'axios';
 import { NextcloudService } from './nextcloud';
 
 dotenv.config();
@@ -524,7 +525,8 @@ app.get('/api/projects/:id', async (req: Request, res: Response) => {
         positions: { include: { bookings: { include: { crewMember: { include: { emails: true, phones: true } } } } } },
         projectDates: { orderBy: { startDate: 'asc' } },
         needs: true,
-        debriefs: { orderBy: { createdAt: 'desc' } }
+        debriefs: { orderBy: { createdAt: 'desc' } },
+        links: { orderBy: { sticky: 'desc' } }
       }
     });
     res.json(project);
@@ -794,6 +796,75 @@ app.delete('/api/debriefs/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   try {
     await prisma.projectDebrief.delete({ where: { id: parseInt(id) } });
+    res.status(204).send();
+  } catch (error) {
+    res.status(400).json({ error: 'Failed' });
+  }
+});
+
+// --- Project Link Management ---
+async function fetchTitle(url: string): Promise<string | null> {
+  try {
+    const response = await axios.get(url, { 
+      timeout: 3000, 
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; CKProductions/1.0)' },
+      maxContentLength: 1024 * 1024 // 1MB limit
+    });
+    const match = response.data.match(/<title[^>]*>([^<]+)<\/title>/i);
+    return match ? match[1].trim() : null;
+  } catch (e) {
+    console.error('Error fetching title:', e);
+    return null;
+  }
+}
+
+app.post('/api/projects/:id/links', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  let { url, title, sticky } = req.body;
+  if (!url) return res.status(400).json({ error: 'URL is required' });
+  
+  // Basic URL validation/fixing
+  if (!url.startsWith('http')) {
+    url = 'https://' + url;
+  }
+
+  if (!title || title.trim() === '') {
+    title = await fetchTitle(url);
+  }
+
+  try {
+    const link = await prisma.projectLink.create({
+      data: {
+        url,
+        title: title || url,
+        sticky: sticky || false,
+        projectId: parseInt(id)
+      }
+    });
+    res.status(201).json(link);
+  } catch (error) {
+    res.status(400).json({ error: 'Failed' });
+  }
+});
+
+app.put('/api/links/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { url, title, sticky } = req.body;
+  try {
+    const updated = await prisma.projectLink.update({
+      where: { id: parseInt(id) },
+      data: { url, title, sticky }
+    });
+    res.json(updated);
+  } catch (error) {
+    res.status(400).json({ error: 'Failed' });
+  }
+});
+
+app.delete('/api/links/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  try {
+    await prisma.projectLink.delete({ where: { id: parseInt(id) } });
     res.status(204).send();
   } catch (error) {
     res.status(400).json({ error: 'Failed' });

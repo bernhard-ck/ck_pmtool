@@ -12,12 +12,13 @@ import LocationInput from './LocationInput';
 interface ProjectDate { id?: number; label: string; startDate: string; endDate: string; }
 interface ProjectNeed { id: number; name: string; quantity: number; category: string; subCategory?: string; location?: string; fromDate?: string; untilDate?: string; }
 interface ProjectDebrief { id: number; content: string; category: string; sentiment: string; resolved: boolean; important: boolean; createdAt: string; }
+interface ProjectLink { id: number; title: string; url: string; sticky: boolean; createdAt: string; }
 interface Project {
   id: number; name: string; description?: string; status: string; location?: string;
   startDate?: string; endDate?: string; archived: boolean; tags: string[];
-  projectDates: ProjectDate[]; positions: any[]; documents: any[]; links: any[]; needs: ProjectNeed[]; debriefs: ProjectDebrief[];
+  projectDates: ProjectDate[]; positions: any[]; documents: any[]; links: ProjectLink[]; needs: ProjectNeed[]; debriefs: ProjectDebrief[];
 }
-type ProjectTab = 'info' | 'crew' | 'files' | 'needs' | 'assets' | 'schedule' | 'debrief';
+type ProjectTab = 'info' | 'crew' | 'files' | 'links' | 'needs' | 'assets' | 'schedule' | 'debrief';
 
 const AutocompleteInput: React.FC<{
   label: string; placeholder: string; suggestions: string[]; onSelect: (val: string) => void; 
@@ -42,6 +43,26 @@ const AutocompleteInput: React.FC<{
       )}
     </div>
   );
+};
+
+const getEmbedUrl = (url: string) => {
+  if (!url) return null;
+  if (url.includes('youtube.com/watch?v=')) return url.replace('watch?v=', 'embed/');
+  if (url.includes('youtu.be/')) return url.replace('youtu.be/', 'youtube.com/embed/');
+  if (url.includes('vimeo.com/')) {
+    const vimeoId = url.split('/').pop();
+    return `https://player.vimeo.com/video/${vimeoId}`;
+  }
+  // Spotify
+  if (url.includes('spotify.com/')) {
+    return url.replace('spotify.com/', 'spotify.com/embed/');
+  }
+  // Twitch
+  if (url.includes('twitch.tv/')) {
+    const channel = url.split('/').pop();
+    return `https://player.twitch.tv/?channel=${channel}&parent=${window.location.hostname}`;
+  }
+  return null;
 };
 
 const ProjectDashboard: React.FC = () => {
@@ -76,6 +97,41 @@ const ProjectDashboard: React.FC = () => {
   const [editingDebriefId, setEditingDebriefId] = useState<number | null>(null);
   const [tempEditingDebrief, setTempEditingDebrief] = useState<Partial<ProjectDebrief>>({});
   const [newDebrief, setNewDebrief] = useState({ content: '', category: 'general', sentiment: 'neutral', important: false });
+
+  const [isAddingLink, setIsAddingLink] = useState(false);
+  const [editingLinkId, setEditingLinkId] = useState<number | null>(null);
+  const [tempEditingLink, setTempEditingLink] = useState<Partial<ProjectLink>>({});
+  const [newLink, setNewLink] = useState({ url: '', title: '', sticky: false });
+  const [expandedLinkIds, setExpandedLinkIds] = useState<number[]>([]);
+
+  const handleAddLink = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!selectedProject || !newLink.url) return;
+    try {
+      await axios.post(`http://localhost:3001/api/projects/${selectedProject.id}/links`, newLink);
+      setIsAddingLink(false); setNewLink({ url: '', title: '', sticky: false });
+      handleViewDetails(selectedProject.id, true);
+    } catch (error) { alert('Failed to add link.'); }
+  };
+
+  const handleUpdateLink = async (id: number, data: any, closeMode = true) => {
+    try {
+      await axios.put(`http://localhost:3001/api/links/${id}`, data);
+      if (closeMode) {
+        setEditingLinkId(null);
+        setTempEditingLink({});
+      }
+      if (selectedProject) handleViewDetails(selectedProject.id, true);
+    } catch (error) { alert('Update failed'); }
+  };
+
+  const handleDeleteLink = async (id: number) => {
+    if (!window.confirm('Delete this link?')) return;
+    try {
+      await axios.delete(`http://localhost:3001/api/links/${id}`);
+      if (selectedProject) handleViewDetails(selectedProject.id, true);
+    } catch (error) { alert('Delete failed'); }
+  };
+
   const initialFormState = { name: '', description: '', status: 'Lead', location: '', startDate: '', endDate: '', tags: [] as string[], projectDates: [] as ProjectDate[] };
 
   const handleAddDebrief = async (e: React.FormEvent) => {
@@ -370,11 +426,11 @@ const ProjectDashboard: React.FC = () => {
                 { id: 'info', label: 'Overview', icon: <FileText size={18} /> }, 
                 { id: 'schedule', label: 'Schedule', icon: <Calendar size={18} /> },
                 { id: 'debrief', label: 'Debrief', icon: <MessageSquare size={18} /> },
-                { id: 'crew', label: 'Crewing', icon: <UsersIcon size={18} /> }, 
-                { id: 'files', label: 'Documents', icon: <Cloud size={18} /> }, 
-                { id: 'needs', label: 'Needs', icon: <ShoppingBag size={18} /> }, 
-                { id: 'assets', label: 'Assets', icon: <Package size={18} /> }
-              ].map(tab => (
+                { id: 'crew', label: 'Crewing', icon: <UsersIcon size={18} /> },
+                { id: 'files', label: 'Documents', icon: <Cloud size={18} /> },
+                { id: 'links', label: 'Links', icon: <ExternalLink size={18} /> },
+                { id: 'needs', label: 'Needs', icon: <ShoppingBag size={18} /> },
+                { id: 'assets', label: 'Assets', icon: <Package size={18} /> }              ].map(tab => (
                 <button 
                   key={tab.id} 
                   onClick={() => { setActiveTab(tab.id as ProjectTab); setIsEditMode(false); }} 
@@ -741,6 +797,148 @@ const ProjectDashboard: React.FC = () => {
                         <h5 className="font-black text-gray-300 uppercase tracking-[0.3em] text-xs underline decoration-blue-100 decoration-4 underline-offset-8">No content in this directory</h5>
                         {currentPath && <button onClick={() => setCurrentPath('')} className="mt-8 text-[9px] font-black text-blue-600 uppercase tracking-widest hover:underline">Return to Root</button>}
                       </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'links' && (
+                <div className="space-y-8 animate-in fade-in duration-300">
+                  <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-blue-50/30 p-8 rounded-[2rem] border border-blue-100/50 shadow-inner gap-6">
+                    <div className="flex items-center gap-4">
+                      <div className="p-3 bg-blue-600 text-white rounded-2xl shadow-lg"><ExternalLink size={24} /></div>
+                      <div>
+                        <h4 className="font-black text-blue-900 uppercase tracking-widest text-sm">Project Links</h4>
+                        <p className="text-[10px] text-blue-700/60 font-black uppercase tracking-widest mt-1">External resources, documents & media</p>
+                      </div>
+                    </div>
+                    <button 
+                      onClick={() => { setIsAddingLink(!isAddingLink); setNewLink({ url: '', title: '', sticky: false }); }}
+                      className="bg-blue-600 text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-3 hover:bg-blue-700 transition shadow-xl shadow-blue-100"
+                    >
+                      {isAddingLink ? <X size={16} /> : <Plus size={16} />} {isAddingLink ? 'Cancel' : 'Add Link'}
+                    </button>
+                  </div>
+
+                  {isAddingLink && (
+                    <div className="bg-white p-10 rounded-[2.5rem] border-2 border-blue-100 shadow-xl space-y-8 animate-in slide-in-from-top-4 duration-300">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <div className="space-y-2">
+                          <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">URL (REQUIRED)</label>
+                          <input 
+                            className="w-full border border-gray-200 rounded-2xl px-6 py-4 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500" 
+                            placeholder="https://google.com/..." 
+                            value={newLink.url} 
+                            onChange={(e) => setNewLink({...newLink, url: e.target.value})}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">TITLE (OPTIONAL - AUTO-FETCHED IF EMPTY)</label>
+                          <input 
+                            className="w-full border border-gray-200 rounded-2xl px-6 py-4 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500" 
+                            placeholder="Project Spreadsheet" 
+                            value={newLink.title} 
+                            onChange={(e) => setNewLink({...newLink, title: e.target.value})}
+                          />
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <label className="flex items-center gap-4 cursor-pointer group">
+                          <div className={`w-12 h-6 rounded-full p-1 transition-colors ${newLink.sticky ? 'bg-blue-600' : 'bg-gray-200'}`}>
+                            <div className={`w-4 h-4 bg-white rounded-full transition-transform ${newLink.sticky ? 'translate-x-6' : 'translate-x-0'}`} />
+                          </div>
+                          <input type="checkbox" className="hidden" checked={newLink.sticky} onChange={(e) => setNewLink({...newLink, sticky: e.target.checked})} />
+                          <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest group-hover:text-blue-600 transition-colors">Sticky (Pinned to top)</span>
+                        </label>
+                        <button onClick={handleAddLink} className="bg-blue-600 text-white px-10 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] shadow-lg hover:bg-blue-700 transition">Save Link</button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 gap-6">
+                    {selectedProject.links.length === 0 ? (
+                      <div className="p-32 text-center text-gray-300 font-black uppercase tracking-[0.3em] text-xs bg-gray-50/30 rounded-[3rem] border-2 border-dashed border-gray-100">
+                        No links added yet.
+                      </div>
+                    ) : (
+                      selectedProject.links.map((link) => {
+                        const embedUrl = getEmbedUrl(link.url);
+                        const isEditing = editingLinkId === link.id;
+                        const isExpanded = expandedLinkIds.includes(link.id);
+                        
+                        return (
+                          <div key={link.id} className={`p-8 bg-white border rounded-[2.5rem] shadow-sm hover:shadow-md transition-all ${link.sticky ? 'border-blue-200 bg-blue-50/5' : 'border-gray-100'}`}>
+                            <div className="flex flex-col space-y-6">
+                              <div className="flex justify-between items-start gap-4">
+                                <div className="flex-1 min-w-0">
+                                  {isEditing ? (
+                                    <div className="space-y-4">
+                                      <input 
+                                        className="w-full border border-gray-200 rounded-xl px-4 py-2 text-sm font-bold" 
+                                        value={tempEditingLink.title} 
+                                        onChange={(e) => setTempEditingLink({...tempEditingLink, title: e.target.value})} 
+                                      />
+                                      <input 
+                                        className="w-full border border-gray-200 rounded-xl px-4 py-2 text-xs font-medium text-gray-500" 
+                                        value={tempEditingLink.url} 
+                                        onChange={(e) => setTempEditingLink({...tempEditingLink, url: e.target.value})} 
+                                      />
+                                      <div className="flex items-center gap-4">
+                                        <label className="flex items-center gap-2 cursor-pointer">
+                                          <input type="checkbox" checked={tempEditingLink.sticky} onChange={(e) => setTempEditingLink({...tempEditingLink, sticky: e.target.checked})} />
+                                          <span className="text-[10px] font-black uppercase tracking-widest">Sticky</span>
+                                        </label>
+                                        <button onClick={() => handleUpdateLink(link.id, tempEditingLink)} className="text-[10px] font-black text-green-600 uppercase tracking-widest hover:underline">Save</button>
+                                        <button onClick={() => setEditingLinkId(null)} className="text-[10px] font-black text-gray-400 uppercase tracking-widest hover:underline">Cancel</button>
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <div className="space-y-1">
+                                      <div className="flex items-center gap-3">
+                                        {link.sticky && <Star size={14} className="text-blue-600 fill-blue-600" />}
+                                        <h5 className="font-black text-gray-900 uppercase tracking-widest text-sm truncate">{link.title || link.url}</h5>
+                                      </div>
+                                      <p className="text-[10px] text-gray-400 font-bold truncate">{link.url}</p>
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  {!isEditing && (
+                                    <>
+                                      {embedUrl && (
+                                        <button 
+                                          onClick={() => setExpandedLinkIds(prev => isExpanded ? prev.filter(id => id !== link.id) : [...prev, link.id])}
+                                          className={`p-2 rounded-xl transition-all ${isExpanded ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-blue-600 hover:bg-blue-50'}`}
+                                          title={isExpanded ? "Hide Preview" : "Show Preview"}
+                                        >
+                                          <Eye size={16} />
+                                        </button>
+                                      )}
+                                      <button onClick={() => { setEditingLinkId(link.id); setTempEditingLink(link); }} className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all"><Edit3 size={16} /></button>
+                                      <button onClick={() => handleDeleteLink(link.id)} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all"><Trash2 size={16} /></button>
+                                    </>
+                                  )}
+                                  <a href={link.url} target="_blank" rel="noopener noreferrer" className="bg-gray-100 text-gray-900 px-6 py-3 rounded-xl text-[9px] font-black uppercase tracking-widest flex items-center gap-2 hover:bg-gray-900 hover:text-white transition shadow-sm">
+                                    Open <ExternalLink size={12} />
+                                  </a>
+                                </div>
+                              </div>
+                              
+                              {embedUrl && isExpanded && (
+                                <div className="mt-4 rounded-[1.5rem] overflow-hidden border border-gray-100 shadow-inner bg-black aspect-video animate-in zoom-in-95 duration-300">
+                                  <iframe 
+                                    src={embedUrl} 
+                                    className="w-full h-full" 
+                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
+                                    allowFullScreen
+                                    title={link.title}
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })
                     )}
                   </div>
                 </div>

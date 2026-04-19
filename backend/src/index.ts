@@ -8,6 +8,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import pg from 'pg';
 import axios from 'axios';
 import { NextcloudService } from './nextcloud';
+import { requireAuth } from './auth';
 
 dotenv.config();
 
@@ -27,6 +28,9 @@ app.use(express.json());
 app.get('/health', (req: Request, res: Response) => {
   res.json({ status: 'OK', message: 'CK Productions API is running' });
 });
+
+// Protect all API routes
+app.use('/api', requireAuth);
 
 // --- Settings Management ---
 app.get('/api/settings/categories', async (req, res) => {

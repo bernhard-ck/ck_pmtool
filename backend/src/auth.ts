@@ -1,0 +1,98 @@
+import { Request, Response, NextFunction } from 'express';
+import jwt from 'jsonwebtoken';
+import jwksClient from 'jwks-rsa';
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+const client = jwksClient({
+  jwksUri: `${process.env.KEYCLOAK_URL}/realms/${process.env.KEYCLOAK_REALM}/protocol/openid-connect/certs`
+});
+
+function getKey(header: any, callback: any) {
+  client.getSigningKey(header.kid, function (err, key) {
+    if (err) {
+      callback(err);
+    } else {
+      const signingKey = key?.getPublicKey();
+      callback(null, signingKey);
+    }
+  });
+}
+
+export interface AuthUser {
+  sub: string;
+  preferred_username: string;
+  email?: string;
+  roles: string[];
+}
+
+declare global {
+  namespace Express {
+    interface Request {
+      user?: AuthUser;
+    }
+  }
+}
+
+// SECURE DEV AUTH BYPASS
+// Strictly requires NODE_ENV to NOT be 'production' AND the specific flag to be enabled.
+const isDevAuthEnabled = process.env.NODE_ENV !== 'production' && process.env.USE_DEV_AUTH === 'true';
+
+export const requireAuth = (req: Request, res: Response, next: NextFunction) => {
+  if (isDevAuthEnabled) {
+    console.log(`[AUTH] Secure Dev Auth Bypass active. Injecting role: ${process.env.DEV_AUTH_ROLE}`);
+    req.user = {
+      sub: 'dev-user-id',
+      preferred_username: 'dev-user',
+      email: 'dev@example.com',
+      roles: [process.env.DEV_AUTH_ROLE || 'Admin']
+    };
+    return next();
+  }
+
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({ error: 'Missing or invalid authorization header' });
+  }
+
+  const token = authHeader.split(' ')[1];
+
+  jwt.verify(token, getKey, {
+    audience: process.env.KEYCLOAK_CLIENT_ID,
+    issuer: `${process.env.KEYCLOAK_URL}/realms/${process.env.KEYCLOAK_REALM}`
+  }, (err, decoded: any) => {
+    if (err) {
+      console.error('[AUTH] Token verification failed:', err.message);
+      return res.status(401).json({ error: 'Invalid token' });
+    }
+
+    // Keycloak typically puts roles in realm_access.roles
+    const roles = decoded.realm_access?.roles || [];
+    
+    req.user = {
+      sub: decoded.sub,
+      preferred_username: decoded.preferred_username,
+      email: decoded.email,
+      roles: roles
+    };
+
+    next();
+  });
+};
+
+export const requireRole = (allowedRoles: string[]) => {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (!req.user) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    const hasRole = req.user.roles.some(role => allowedRoles.includes(role));
+    if (!hasRole) {
+      console.warn(`[AUTH] User ${req.user.preferred_username} lacks required roles: ${allowedRoles.join(', ')}`);
+      return res.status(403).json({ error: 'Forbidden: Insufficient permissions' });
+    }
+
+    next();
+  };
+};

@@ -14,8 +14,10 @@
     "@tailwindcss/vite": "^4.2.2",
     "axios": "^1.15.0",
     "lucide-react": "^1.8.0",
+    "oidc-client-ts": "^3.5.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
+    "react-oidc-context": "^3.3.1",
     "react-phone-number-input": "^3.4.16",
     "react-router-dom": "^7.14.1"
   },

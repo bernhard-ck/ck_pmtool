@@ -145,10 +145,12 @@ const ProjectDashboard: React.FC = () => {
   };
 
   const [isExporting, setIsExporting] = useState(false);
+  const [isExportDropdownOpen, setIsExportDropdownOpen] = useState(false);
 
   const handleExportNeeds = async (type: 'PDF' | 'CSV') => {
     if (!selectedProject) return;
     setIsExporting(true);
+    setIsExportDropdownOpen(false);
     try {
       await axios.post(`http://localhost:3001/api/projects/${selectedProject.id}/exports`, { type });
       handleViewDetails(selectedProject.id, true);
@@ -537,17 +539,25 @@ const ProjectDashboard: React.FC = () => {
                         <button onClick={() => setNeedsViewMode('gantt')} className={`p-2 rounded-lg transition-all ${needsViewMode === 'gantt' ? 'bg-blue-600 text-white shadow-md' : 'text-blue-400 hover:text-blue-600'}`} title="Timeline View"><ArrowUpDown size={18} className="rotate-90" /></button>
                       </div>
                       
-                      <div className="group relative">
-                        <button disabled={isExporting} className="bg-gray-100 text-gray-700 px-6 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-3 hover:bg-gray-200 transition shadow-sm disabled:opacity-50">
+                      <div className="relative">
+                        <button 
+                          onClick={() => setIsExportDropdownOpen(!isExportDropdownOpen)}
+                          disabled={isExporting} 
+                          className={`bg-gray-100 text-gray-700 px-6 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-3 transition shadow-sm disabled:opacity-50 ${isExportDropdownOpen ? 'bg-gray-200' : 'hover:bg-gray-200'}`}
+                        >
                           {isExporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />} 
                           Export
                         </button>
-                        <div className="absolute right-0 top-full mt-2 w-48 bg-white border border-gray-100 rounded-2xl shadow-2xl opacity-0 translate-y-2 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto transition-all z-[100] overflow-hidden">
-                          <button onClick={() => handleExportNeeds('PDF')} className="w-full text-left px-6 py-4 text-[10px] font-black uppercase tracking-widest hover:bg-blue-50 text-gray-600 transition-colors flex items-center gap-3 border-b border-gray-50"><FileText size={14} className="text-red-500" /> Save as PDF</button>
-                          <button onClick={() => handleExportNeeds('CSV')} className="w-full text-left px-6 py-4 text-[10px] font-black uppercase tracking-widest hover:bg-blue-50 text-gray-600 transition-colors flex items-center gap-3"><File size={14} className="text-green-500" /> Save as CSV</button>
-                        </div>
+                        {isExportDropdownOpen && (
+                          <>
+                            <div className="fixed inset-0 z-[90]" onClick={() => setIsExportDropdownOpen(false)} />
+                            <div className="absolute right-0 top-full mt-2 w-48 bg-white border border-gray-100 rounded-2xl shadow-2xl z-[100] overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+                              <button onClick={() => handleExportNeeds('PDF')} className="w-full text-left px-6 py-4 text-[10px] font-black uppercase tracking-widest hover:bg-blue-50 text-gray-600 transition-colors flex items-center gap-3 border-b border-gray-50"><FileText size={14} className="text-red-500" /> Save as PDF</button>
+                              <button onClick={() => handleExportNeeds('CSV')} className="w-full text-left px-6 py-4 text-[10px] font-black uppercase tracking-widest hover:bg-blue-50 text-gray-600 transition-colors flex items-center gap-3"><File size={14} className="text-green-500" /> Save as CSV</button>
+                            </div>
+                          </>
+                        )}
                       </div>
-
                       <button onClick={() => { setNewNeed({ name: '', quantity: 1, category: '', subCategory: '', location: selectedProject.location || '', fromDate: selectedProject.startDate ? selectedProject.startDate.split('T')[0] : '', untilDate: selectedProject.endDate ? selectedProject.endDate.split('T')[0] : '' }); setIsAddingNeed(!isAddingNeed); }} className="bg-blue-600 text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-3 hover:bg-blue-700 transition shadow-xl shadow-blue-100">{isAddingNeed ? <X size={16} /> : <Plus size={16} />} {isAddingNeed ? 'Cancel Entry' : 'Add Requirement'}</button>
                     </div>
                   </div>

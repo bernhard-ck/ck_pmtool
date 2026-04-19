@@ -23,7 +23,7 @@ interface CrewMember {
   displayName?: string;
   pronouns?: string;
   birthday?: string;
-  type: 'EMPLOYEE' | 'FREELANCER' | 'PARTNER_STAFF';
+  type: 'INTERNAL' | 'FREELANCER' | 'PARTNER_STAFF';
   archived: boolean;
   emails: CrewEmail[];
   phones: CrewPhone[];
@@ -262,7 +262,7 @@ const CrewList: React.FC = () => {
           
           <select className="text-sm bg-white border border-gray-200 rounded-lg px-3 py-2 shadow-sm outline-none font-bold text-gray-700" value={filterType} onChange={(e) => setFilterType(e.target.value)}>
             <option value="All">All Types</option>
-            <option value="EMPLOYEE">Employees</option>
+            <option value="INTERNAL">Internal</option>
             <option value="FREELANCER">Freelancers</option>
             <option value="PARTNER_STAFF">Partners</option>
           </select>
@@ -298,7 +298,7 @@ const CrewList: React.FC = () => {
             <div key={member.id} onClick={() => openDetails(member)} className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 hover:shadow-xl transition-all cursor-pointer group flex flex-col">
               <div className="flex justify-between items-start mb-4">
                 <div className="w-12 h-12 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600 font-bold text-lg">{member.firstName[0]}{member.lastName[0]}</div>
-                <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase ${member.type === 'EMPLOYEE' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>{member.type.replace('_', ' ')}</span>
+                <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase ${member.type === 'INTERNAL' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>{member.type.replace('_', ' ')}</span>
               </div>
               <h3 className="text-lg font-bold text-gray-900 mb-1 group-hover:text-blue-600 transition-colors line-clamp-1">{member.displayName || `${member.firstName} ${member.lastName}`}</h3>
               <div className="space-y-1 mb-4 text-[10px] text-gray-400 font-medium italic">{member.pronouns && <span>{member.pronouns}</span>}{member.addresses.find(a => a.isHomebase) && <div className="flex items-center gap-1"><MapPin size={10} className="text-red-300" /> {member.addresses.find(a => a.isHomebase)?.city}</div>}</div>
@@ -351,7 +351,7 @@ const CrewList: React.FC = () => {
                     <div className="text-[10px] text-gray-400 font-medium italic">{member.pronouns}</div>
                   </td>
                   <td className="px-6 py-4">
-                    <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase ${member.type === 'EMPLOYEE' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>{member.type.replace('_', ' ')}</span>
+                    <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase ${member.type === 'INTERNAL' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>{member.type.replace('_', ' ')}</span>
                   </td>
                   <td className="px-6 py-4">
                     <div className="flex flex-wrap gap-1">
@@ -457,7 +457,7 @@ const CrewList: React.FC = () => {
                         <div>
                           <label className="text-[9px] font-black text-gray-400 uppercase block mb-1">Contract Type</label>
                           {isEditMode ? (
-                            <select className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-sm font-bold uppercase" value={formData.type} onChange={e => setFormData({...formData, type: e.target.value as any})}><option value="EMPLOYEE">Employee</option><option value="FREELANCER">Freelancer</option><option value="PARTNER_STAFF">Partner Staff</option></select>
+                            <select className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-sm font-bold uppercase" value={formData.type} onChange={e => setFormData({...formData, type: e.target.value as any})}><option value="INTERNAL">Internal</option><option value="FREELANCER">Freelancer</option><option value="PARTNER_STAFF">Partner Staff</option></select>
                           ) : <span className="text-sm font-black text-blue-600 uppercase tracking-tight bg-blue-50 px-3 py-1 rounded-lg">{formData.type.replace('_', ' ')}</span>}
                         </div>
                         <div>
@@ -806,7 +806,7 @@ const CrewList: React.FC = () => {
                 <input required placeholder="Last" className="border rounded-xl px-4 py-3 text-sm w-full" value={formData.lastName} onChange={e => setFormData({...formData, lastName: e.target.value})} />
               </div>
               <input placeholder="Pronouns (e.g. He/Him)" className="border rounded-xl px-4 py-3 text-sm w-full" value={formData.pronouns} onChange={e => setFormData({...formData, pronouns: e.target.value})} />
-              <select className="border rounded-xl px-4 py-3 text-sm w-full bg-white" value={formData.type} onChange={e => setFormData({...formData, type: e.target.value as any})}><option value="EMPLOYEE">Employee</option><option value="FREELANCER">Freelancer</option><option value="PARTNER_STAFF">Partner Staff</option></select>
+              <select className="border rounded-xl px-4 py-3 text-sm w-full bg-white" value={formData.type} onChange={e => setFormData({...formData, type: e.target.value as any})}><option value="INTERNAL">Internal</option><option value="FREELANCER">Freelancer</option><option value="PARTNER_STAFF">Partner Staff</option></select>
               <div className="flex gap-3 pt-4"><button type="button" onClick={() => setIsModalOpen(false)} className="flex-1 text-gray-400 font-bold text-xs uppercase">Cancel</button><button type="submit" className="flex-1 bg-blue-600 text-white py-4 rounded-2xl font-black text-xs uppercase shadow-lg shadow-blue-100">Initialize Profile</button></div>
             </form>
           </div>

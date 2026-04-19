@@ -1,7 +1,7 @@
-import { PrismaClient } from '@prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
-import pg from 'pg';
-import dotenv from 'dotenv';
+const { PrismaClient } = require('@prisma/client');
+const { PrismaPg } = require('@prisma/adapter-pg');
+const pg = require('pg');
+const dotenv = require('dotenv');
 
 dotenv.config();
 
@@ -12,15 +12,37 @@ const prisma = new PrismaClient({ adapter });
 async function main() {
   console.log('Seeding data...');
 
+  // Clear existing data
+  await prisma.booking.deleteMany({});
+  await prisma.position.deleteMany({});
+  await prisma.project.deleteMany({});
+  await prisma.crewEmail.deleteMany({});
+  await prisma.crewPhone.deleteMany({});
+  await prisma.crewAddress.deleteMany({});
+  await prisma.crewMember.deleteMany({});
+  
+  // Create some Skills first
+  const skillNames = ['Director', 'Producer', 'Camera Operator', 'Editor', 'Sound Engineer'];
+  const skills = await Promise.all(
+    skillNames.map(name => 
+      prisma.skill.upsert({
+        where: { name },
+        update: {},
+        create: { name }
+      })
+    )
+  );
+
   // Create Crew Members
   const crew1 = await prisma.crewMember.create({
     data: {
       firstName: 'John',
       lastName: 'Doe',
-      email: 'john@ckpro.com',
-      phone: '123-456-7890',
-      type: 'EMPLOYEE',
-      skills: ['Director', 'Producer'],
+      displayName: 'John Doe',
+      type: 'INTERNAL',
+      emails: { create: [{ label: 'Work', email: 'john@ckpro.com' }] },
+      phones: { create: [{ label: 'Mobile', number: '123-456-7890' }] },
+      skills: { connect: [{ id: skills[0].id }, { id: skills[1].id }] }
     },
   });
 
@@ -28,10 +50,11 @@ async function main() {
     data: {
       firstName: 'Jane',
       lastName: 'Smith',
-      email: 'jane@freelance.com',
-      phone: '987-654-3210',
+      displayName: 'Jane Smith',
       type: 'FREELANCER',
-      skills: ['Camera Operator', 'Editor'],
+      emails: { create: [{ label: 'Personal', email: 'jane@freelance.com' }] },
+      phones: { create: [{ label: 'Mobile', number: '987-654-3210' }] },
+      skills: { connect: [{ id: skills[2].id }, { id: skills[3].id }] }
     },
   });
 
@@ -39,9 +62,10 @@ async function main() {
     data: {
       firstName: 'Mike',
       lastName: 'Ross',
-      email: 'mike@partner.com',
+      displayName: 'Mike Ross',
       type: 'PARTNER_STAFF',
-      skills: ['Sound Engineer'],
+      emails: { create: [{ label: 'Work', email: 'mike@partner.com' }] },
+      skills: { connect: [{ id: skills[4].id }] }
     },
   });
 
@@ -53,6 +77,8 @@ async function main() {
       status: 'In Progress',
       startDate: new Date('2026-07-15'),
       endDate: new Date('2026-07-18'),
+      location: 'Antwerp, Belgium',
+      tags: ['Festival', 'Music', 'Live']
     },
   });
 

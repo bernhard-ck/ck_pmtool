@@ -247,7 +247,7 @@ model Booking {
 
 enum CrewType {
 
-  EMPLOYEE
+  INTERNAL
   FREELANCER
   PARTNER_STAFF
 }

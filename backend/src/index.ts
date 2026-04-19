@@ -10,8 +10,7 @@ import axios from 'axios';
 import { NextcloudService } from './nextcloud';
 import { requireAuth } from './auth';
 import fs from 'fs';
-import { jsPDF } from 'jspdf';
-import 'jspdf-autotable';
+import PDFDocument from 'pdfkit-table';
 import Papa from 'papaparse';
 
 dotenv.config();
@@ -876,32 +875,42 @@ app.post('/api/projects/:id/exports', async (req: Request, res: Response) => {
       const csv = Papa.unparse(csvData);
       fs.writeFileSync(filePath, csv);
     } else {
-      const doc = new jsPDF();
-      doc.setFontSize(18);
-      doc.text(`Project Needs: ${project.name}`, 14, 22);
-      doc.setFontSize(11);
-      doc.setTextColor(100);
-      doc.text(`Version: ${version} | Generated: ${new Date().toLocaleString()}`, 14, 30);
-      
-      const tableData = project.needs.map(n => [
-        n.name, 
-        n.quantity.toString(), 
-        n.category, 
-        n.subCategory || '-', 
-        n.fromDate ? new Date(n.fromDate).toLocaleDateString() : '-',
-        n.untilDate ? new Date(n.untilDate).toLocaleDateString() : '-'
-      ]);
+      const doc = new PDFDocument({ margin: 30, size: 'A4' });
+      const stream = fs.createWriteStream(filePath);
+      doc.pipe(stream);
 
-      (doc as any).autoTable({
-        startY: 40,
-        head: [['Need', 'Qty', 'Category', 'Sub-Category', 'From', 'Until']],
-        body: tableData,
-        theme: 'striped',
-        headStyles: { fillColor: [37, 99, 235] }
+      doc.fontSize(20).text(`Project Needs: ${project.name}`, { align: 'center' });
+      doc.moveDown();
+      doc.fontSize(10).fillColor('gray').text(`Version: ${version} | Generated: ${new Date().toLocaleString()}`, { align: 'center' });
+      doc.moveDown(2);
+
+      const table = {
+        title: "Requirements List",
+        headers: [
+          { label: "Need", property: 'name', width: 120 },
+          { label: "Qty", property: 'quantity', width: 40 },
+          { label: "Category", property: 'category', width: 90 },
+          { label: "Sub-Category", property: 'subCategory', width: 90 },
+          { label: "From", property: 'fromDate', width: 70 },
+          { label: "Until", property: 'untilDate', width: 70 },
+        ],
+        datas: project.needs.map(n => ({
+          name: n.name,
+          quantity: n.quantity.toString(),
+          category: n.category,
+          subCategory: n.subCategory || '-',
+          fromDate: n.fromDate ? new Date(n.fromDate).toLocaleDateString() : '-',
+          untilDate: n.untilDate ? new Date(n.untilDate).toLocaleDateString() : '-'
+        }))
+      };
+
+      await doc.table(table, {
+        prepareHeader: () => doc.font("Helvetica-Bold").fontSize(10),
+        prepareRow: () => doc.font("Helvetica").fontSize(10),
       });
 
-      const pdfBuffer = doc.output('arraybuffer');
-      fs.writeFileSync(filePath, Buffer.from(pdfBuffer));
+      doc.end();
+      await new Promise((resolve) => stream.on('finish', resolve));
     }
 
     const newExport = await prisma.projectExport.create({

@@ -1,64 +1,64 @@
 # CK Productions - Project Genesis & Technical Summary
 
 ## 1. Project Overview
-**CK Productions ERP** is a full-stack application designed to modernize production management. It integrates crew database management, project tracking, production logistics (Needs), and automated file storage (Nextcloud).
+**CK Productions ERP** is a full-stack application designed to modernize production management. It integrates crew database management, project tracking, production logistics (Needs), financial budgeting, and automated file storage (Nextcloud).
 
 ## 2. Evolution & Milestones
 
 ### Phase 1: Foundation (April 17, 2026)
 - **Tech Stack**: React (Vite) + Tailwind CSS, Node.js + Express, PostgreSQL 17 + Prisma 7.
-- **Database**: Initial schema established with models for `CrewMember`, `Project`, `Position`, and `Booking`.
-- **Infrastructure**: Dockerized PostgreSQL environment for consistent development.
+- **Infrastructure**: Initial schema and Dockerized environment.
 
 ### Phase 2: Advanced Crew Database (April 17-18, 2026)
-- **Profiling**: Implemented detailed crew profiles including pronouns, homebase tracking, multiple contact methods, and technical/logistical specs (driver's licenses, specialized equipment).
-- **Internationalization**: Integrated Belgian-default phone validation while supporting international formats.
+- **Profiling**: Detailed crew specs, homebase tracking, and internationalized phone validation.
 
 ### Phase 3: Project Management & Nextcloud (April 18, 2026)
-- **Integrated Storage**: Automated Nextcloud folder creation via WebDAV.
-- **Automated Workflow**: Folder structure: `[Root]/ck-projectmanagement/projects/[ProjectName]`.
-- **Tabbed Interface**: Developed a modular project detail modal (Overview, Crewing, Documents, Needs, Assets, Schedule).
+- **Integrated Storage**: Automated Nextcloud logic via WebDAV.
+- **Modular UI**: Tabbed project details (Crewing, Documents, Needs, Assets).
 
 ### Phase 4: Production Requirements (Needs) (April 18, 2026)
-- **Logistics Logic**: Categorized requirements system with "Learn-as-you-go" suggestions.
-- **Smart Date Adjustment**: Implemented single-day shifting (+/-) for production dates.
+- **Logistics**: Categorized requirements and smart date shifting.
 
-### Phase 5: Auth, Exports & Advanced Crewing (April 19, 2026 - Current)
-- **Identity & RBAC**: Integrated Keycloak OIDC with 6 distinct roles (Admin, Producer, External Producer, Assistant, Accountant, Crew).
-- **Secure Dev Mode**: Implemented a "Mock Auth" system for rapid local development, explicitly secured against production use.
-- **Crewing Intelligence**: Overhauled positions with quantity tracking and strict skill-based allocation.
-- **Document Generation**: Integrated `pdfkit-table` for professional PDF/CSV exports of project requirements with version history.
-- **Project Links**: Added dedicated "Links" tab with smart title auto-fetching and collapsible media embeds (YouTube, Twitch, etc.).
+### Phase 5: Auth, Exports & Advanced Crewing (April 19, 2026)
+- **Identity**: Keycloak OIDC integration with role-based navigation.
+- **Reporting**: Professional PDF/CSV exports with versioning.
+- **External Resources**: "Links" tab with smart title fetching and media embeds.
+
+### Phase 6: Financials & Secure RBAC (April 20, 2026 - Current)
+- **Financial Architecture**: Introduced **Rate Cards** for crew members (multiple named cards with 8h/10h/12h/travel/mileage rates).
+- **Smart Budgeting**: Automated booking calculations based on distance (KM), daily rates, and manually added expenses (Meals, Other).
+- **Data Protection**: Implemented **Server-Side Masking** to secure HR and financial records. Only Admin, Accountant, and Producer roles can access pricing and personal identifiers.
+- **Localization**: Developed `EuropeanNumberInput` to support natural data entry using commas for decimals across all financial fields.
+- **Scalability**: Overhauled crew allocation with a searchable, result-limited dropdown to handle large databases efficiently.
 
 ## 3. Technical Insights & Architecture Patterns
 
 ### A. Authentication & Security
-- **Pattern**: JWT verification middleware with a dual-mode AuthProvider.
-- **Insight**: Decoupling the real OIDC flow from a developer bypass ensures speed during testing without compromising the production security posture.
+- **Pattern**: JWT verification middleware with server-side masking.
+- **Insight**: Masking data at the API layer (rather than just hiding it in the UI) ensures that unauthorized users cannot inspect sensitive JSON payloads in the browser console.
 
-### B. Scalable Crewing Logic
-- **Pattern**: Filtering talent allocation based on many-to-many skill relations.
-- **Insight**: Auto-syncing position roles into global skills ensures the database grows organically with the production team's terminology.
+### B. Financial Calculation Engine
+- **Pattern**: Centralized calculation helpers (`calculateBookingTotal`) shared across views.
+- **Insight**: Real-time aggregation at the booking, position, and project levels provides producers with immediate budgetary feedback during the crewing phase.
 
-### C. File Export & Versioning
-- **Pattern**: Server-side generation using streams (`pdfkit`) combined with database tracking for version history.
-- **Insight**: Storing previous exports ensures "snapshot" integrity when production requirements change over time.
+### C. Scalable Allocation
+- **Pattern**: Searchable components with limited initial result sets.
+- **Insight**: Filtering large datasets before rendering prevents UI lag and improves focus on the most qualified personnel.
 
 ## 4. Current Architecture State
 
 ### Backend
-- **Prisma Schema**: Expanded with `ProjectLink`, `ProjectExport`, and updated `Position` models.
-- **Security**: All API routes (except `/health`) are protected by JWT verification.
+- **Prisma Schema**: Expanded with `RateCard` and updated `Booking` models.
+- **Middleware**: Dynamic masking applied to `/api/crew` and `/api/projects` endpoints based on user roles.
 
 ### Frontend
-- **Auth Layer**: Global `AuthProvider` handles token injection for all Axios calls.
-- **RBAC**: Sidebar and navigation items are dynamically filtered based on Keycloak roles.
+- **State Management**: Localized string-to-float conversion ensures "input safety" during data entry of European-formatted numbers.
+- **RBAC**: Tab visibility and field-level rendering are strictly controlled via the `useAuth` hook.
 
 ## 5. Future Roadmap
-1. **Assets Module**: Version tracking for media files.
-2. **Global Schedule**: Multi-project calendar view.
-3. **Conflict Detection**: Automated alerts for crew double-bookings.
-4. **Email Integration**: Automated "Availability Requested" notifications to crew.
+1. **Automated Contracting**: PDF contract generation using rate card data.
+2. **Conflict Detection**: Automated alerts for crew double-bookings.
+3. **Email Integration**: Automated notifications for booking status changes.
 
 ---
-*Created: April 18, 2026 | Last Updated: Session 3 (April 19, 2026)*
+*Created: April 18, 2026 | Last Updated: Session Summary (April 20, 2026)*

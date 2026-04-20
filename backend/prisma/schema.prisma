@@ -22,6 +22,7 @@ model CrewMember {
   birthday       DateTime?
   type           CrewType       @default(FREELANCER)
   archived       Boolean        @default(false)
+  rating         Int            @default(0)
 
   emails         CrewEmail[]
   phones         CrewPhone[]
@@ -43,6 +44,7 @@ model CrewMember {
 
   bookings       Booking[]
   documents      CrewDocument[]
+  rateCards      RateCard[]
 
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
@@ -65,6 +67,7 @@ model Company {
   taxIdRegion    String?          @default("EU")
   notes          String?
   archived       Boolean          @default(false)
+  rating         Int              @default(0)
   
   contacts       CompanyContact[]
   crewMembers    CrewMember[]     @relation("CrewCompanies")
@@ -248,19 +251,34 @@ model Position {
 }
 
 model Booking {
-  id           Int           @id @default(autoincrement())
-  status       BookingStatus @default(PROPOSED)
-  positionId   Int
-  crewMemberId Int?
-  startDate    DateTime?
-  endDate      DateTime?
-  notes        String?
-  crewMember   CrewMember?   @relation(fields: [crewMemberId], references: [id])
-  position     Position      @relation(fields: [positionId], references: [id])
+  id              Int           @id @default(autoincrement())
+  status          BookingStatus @default(PROPOSED)
+  positionId      Int
+  crewMemberId    Int?
+  startDate       DateTime?
+  endDate         DateTime?
+  notes           String?
+  crewMember      CrewMember?   @relation(fields: [crewMemberId], references: [id])
+  position        Position      @relation(fields: [positionId], references: [id])
+  
+  rateType        RateType?
+  rateCardId      Int?
+  rateCard        RateCard?     @relation(fields: [rateCardId], references: [id], onDelete: SetNull)
+  selectedRate    String?
+  customRate      Float?
+  totalKm         Float?
+  mileageExpenses Float?
+  mealExpenses    Float?
+  otherExpenses   Float?
+}
+
+enum RateType {
+  RATE_CARD
+  CUSTOM_DAY
+  CUSTOM_TOTAL
 }
 
 enum CrewType {
-
   INTERNAL
   FREELANCER
   PARTNER_STAFF
@@ -274,4 +292,22 @@ enum BookingStatus {
   DECLINED
   CANCELLED_BY_CREW
   CANCELLED_BY_PRODUCER
+}
+
+model RateCard {
+  id             Int        @id @default(autoincrement())
+  crewMemberId   Int
+  crewMember     CrewMember @relation(fields: [crewMemberId], references: [id], onDelete: Cascade)
+  title          String?
+  rate8hr        Float?
+  rate10hr       Float?
+  rate12hr       Float?
+  travelDayRate  Float?
+  buyoutRate     Float?
+  mileageRate    Float?
+  validFrom      DateTime?
+  validUntil     DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  bookings       Booking[]
 }

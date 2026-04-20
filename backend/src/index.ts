@@ -225,6 +225,51 @@ app.post('/api/settings/:type/merge', async (req: Request, res: Response) => {
   }
 });
 
+// --- RBAC Helpers ---
+const SENSITIVE_ROLES = ['Admin', 'Accountant', 'Producer'];
+
+const hasSensitiveAccess = (req: Request) => {
+  return req.user?.roles?.some(role => SENSITIVE_ROLES.includes(role)) || false;
+};
+
+const maskCrewMember = (member: any, hasAccess: boolean) => {
+  if (hasAccess) return member;
+  const masked = { ...member };
+  delete masked.rateCards;
+  delete masked.rating;
+  delete masked.passportNumber;
+  delete masked.idNumber;
+  delete masked.birthday;
+  delete masked.note;
+  delete masked.dietary;
+  delete masked.clothingSize;
+  delete masked.documents;
+  return masked;
+};
+
+const maskCompany = (company: any, hasAccess: boolean) => {
+  if (hasAccess) return company;
+  const masked = { ...company };
+  delete masked.rating;
+  delete masked.notes;
+  return masked;
+};
+
+const maskBooking = (booking: any, hasAccess: boolean) => {
+  if (hasAccess) return booking;
+  const masked = { ...booking };
+  delete masked.rateType;
+  delete masked.rateCardId;
+  delete masked.rateCard;
+  delete masked.selectedRate;
+  delete masked.customRate;
+  delete masked.totalKm;
+  delete masked.mileageExpenses;
+  delete masked.mealExpenses;
+  delete masked.otherExpenses;
+  return masked;
+};
+
 // --- Crew Members Routes ---
 
 app.get('/api/crew', async (req: Request, res: Response) => {
@@ -260,38 +305,70 @@ app.get('/api/crew', async (req: Request, res: Response) => {
         skills: true,
         documents: true,
         bookings: true,
-        companies: true
+        companies: true,
+        rateCards: true
       },
       orderBy: { lastName: 'asc' }
     });
-    res.json(crew);
+
+    const hasAccess = hasSensitiveAccess(req);
+    res.json(crew.map(c => maskCrewMember(c, hasAccess)));
   } catch (error) {
     console.error('Error fetching crew:', error);
     res.status(500).json({ error: 'Failed to fetch crew' });
   }
 });
 
+app.get('/api/crew/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  try {
+    const member = await prisma.crewMember.findUnique({
+      where: { id: parseInt(id) },
+      include: {
+        emails: true,
+        phones: true,
+        addresses: true,
+        socials: true,
+        websites: true,
+        categories: true,
+        skills: true,
+        documents: true,
+        bookings: true,
+        companies: true,
+        rateCards: true
+      }
+    });
+    if (!member) return res.status(404).json({ error: 'Crew member not found' });
+    
+    const hasAccess = hasSensitiveAccess(req);
+    res.json(maskCrewMember(member, hasAccess));
+  } catch (error) {
+    console.error('Error fetching crew member:', error);
+    res.status(500).json({ error: 'Failed' });
+  }
+});
+
 app.post('/api/crew', async (req: Request, res: Response) => {
   try {
-    const { 
-      firstName, middleName, lastName, displayName, pronouns, birthday, type, 
+    const {
+      firstName, middleName, lastName, displayName, pronouns, birthday, type,
       emails, phones, addresses, socials, websites, categories, skills, companies,
-      passportNumber, idNumber, licensePlate, driversLicense, dietary, clothingSize, note
+      passportNumber, idNumber, licensePlate, driversLicense, dietary, clothingSize, note, rating, rateCards
     } = req.body;
-    
+
     console.log('Creating crew member with type:', type);
-    
+
     const newMember = await prisma.crewMember.create({
       data: {
-        firstName, 
-        middleName, 
-        lastName, 
+        firstName,
+        middleName,
+        lastName,
         pronouns,
         displayName: displayName || `${firstName} ${lastName}`.trim(),
         birthday: birthday ? new Date(birthday) : null,
         type: type || 'FREELANCER',
-        passportNumber,
-        idNumber,
+        rating: rating ? parseInt(rating) : 0,
+        passportNumber,        idNumber,
         licensePlate,
         driversLicense: driversLicense || [],
         dietary,
@@ -316,10 +393,29 @@ app.post('/api/crew', async (req: Request, res: Response) => {
         },
         companies: {
           connect: (companies || []).map((id: number) => ({ id }))
+        },
+        rateCards: {
+          create: (rateCards || []).map((rc: any) => ({
+            title: rc.title,
+            rate8hr: rc.rate8hr ? parseFloat(rc.rate8hr) : null,
+            rate10hr: rc.rate10hr ? parseFloat(rc.rate10hr) : null,
+            rate12hr: rc.rate12hr ? parseFloat(rc.rate12hr) : null,
+            travelDayRate: rc.travelDayRate ? parseFloat(rc.travelDayRate) : null,
+            buyoutRate: rc.buyoutRate ? parseFloat(rc.buyoutRate) : null,
+            mileageRate: rc.mileageRate ? parseFloat(rc.mileageRate) : null,
+            validFrom: rc.validFrom ? new Date(rc.validFrom) : null,
+            validUntil: rc.validUntil ? new Date(rc.validUntil) : null
+          }))
         }
+      },
+      include: {
+        emails: true, phones: true, addresses: true, socials: true, websites: true,
+        categories: true, skills: true, companies: true, rateCards: true, documents: true
       }
     });
-    res.status(201).json(newMember);
+
+    const hasAccess = hasSensitiveAccess(req);
+    res.status(201).json(maskCrewMember(newMember, hasAccess));
   } catch (error) {
     console.error('Error creating crew member:', error);
     res.status(400).json({ error: 'Failed to create' });
@@ -333,22 +429,26 @@ app.put('/api/crew/:id', async (req: Request, res: Response) => {
     const { 
       firstName, middleName, lastName, displayName, pronouns, birthday, type, 
       emails, phones, addresses, socials, websites, categories, skills, companies, 
-      archived, passportNumber, idNumber, licensePlate, driversLicense, dietary, clothingSize, note
+      archived, passportNumber, idNumber, licensePlate, driversLicense, dietary, clothingSize, note, rating, rateCards
     } = req.body;
     
+    const hasAccess = hasSensitiveAccess(req);
+
     // For simple field updates like 'archived', we don't want to wipe relations if they aren't provided
-    if (emails || phones || addresses || socials || websites || categories || skills || companies) {
+    if (emails || phones || addresses || socials || websites || categories || skills || companies || rateCards) {
       if (emails) await prisma.crewEmail.deleteMany({ where: { crewMemberId: crewId } });
       if (phones) await prisma.crewPhone.deleteMany({ where: { crewMemberId: crewId } });
       if (addresses) await prisma.crewAddress.deleteMany({ where: { crewMemberId: crewId } });
       if (socials) await prisma.crewSocial.deleteMany({ where: { crewMemberId: crewId } });
       if (websites) await prisma.crewWebsite.deleteMany({ where: { crewMemberId: crewId } });
+      if (rateCards) await prisma.rateCard.deleteMany({ where: { crewMemberId: crewId } });
 
       const updateData: any = {
         firstName, middleName, lastName, pronouns, archived,
         displayName: displayName || (firstName && lastName ? `${firstName} ${lastName}`.trim() : undefined),
         birthday: birthday ? new Date(birthday) : undefined,
         type, passportNumber, idNumber, licensePlate, driversLicense, dietary, clothingSize, note,
+        rating: (rating !== undefined && rating !== null) ? parseInt(String(rating)) : undefined,
         emails: emails ? { create: emails.map((e: any) => ({ label: e.label, email: e.email })) } : undefined,
         phones: phones ? { create: phones.map((p: any) => ({ label: p.label, number: p.number })) } : undefined,
         addresses: addresses ? { create: addresses.map((a: any) => ({ label: a.label, street: a.street, city: a.city, postalCode: a.postalCode, country: a.country, isHomebase: a.isHomebase })) } : undefined,
@@ -365,6 +465,19 @@ app.put('/api/crew/:id', async (req: Request, res: Response) => {
         companies: companies ? {
           set: [],
           connect: companies.map((id: number) => ({ id }))
+        } : undefined,
+        rateCards: rateCards ? {
+          create: rateCards.map((rc: any) => ({
+            title: rc.title,
+            rate8hr: rc.rate8hr ? parseFloat(rc.rate8hr) : null,
+            rate10hr: rc.rate10hr ? parseFloat(rc.rate10hr) : null,
+            rate12hr: rc.rate12hr ? parseFloat(rc.rate12hr) : null,
+            travelDayRate: rc.travelDayRate ? parseFloat(rc.travelDayRate) : null,
+            buyoutRate: rc.buyoutRate ? parseFloat(rc.buyoutRate) : null,
+            mileageRate: rc.mileageRate ? parseFloat(rc.mileageRate) : null,
+            validFrom: rc.validFrom ? new Date(rc.validFrom) : null,
+            validUntil: rc.validUntil ? new Date(rc.validUntil) : null
+          }))
         } : undefined
       };
 
@@ -373,16 +486,27 @@ app.put('/api/crew/:id', async (req: Request, res: Response) => {
 
       const updated = await prisma.crewMember.update({
         where: { id: crewId },
-        data: updateData
+        data: updateData,
+        include: {
+          emails: true, phones: true, addresses: true, socials: true, websites: true,
+          categories: true, skills: true, companies: true, rateCards: true, documents: true
+        }
       });
-      return res.json(updated);
+      return res.json(maskCrewMember(updated, hasAccess));
     } else {
       // Simple atomic update for top-level fields
       const updated = await prisma.crewMember.update({
         where: { id: crewId },
-        data: { firstName, middleName, lastName, pronouns, archived, type, passportNumber, idNumber, licensePlate, driversLicense, dietary, clothingSize, note }
+        data: { 
+          firstName, middleName, lastName, pronouns, archived, type, passportNumber, idNumber, licensePlate, driversLicense, dietary, clothingSize, note, 
+          rating: (rating !== undefined && rating !== null) ? parseInt(String(rating)) : undefined 
+        },
+        include: {
+          emails: true, phones: true, addresses: true, socials: true, websites: true,
+          categories: true, skills: true, companies: true, rateCards: true, documents: true
+        }
       });
-      return res.json(updated);
+      return res.json(maskCrewMember(updated, hasAccess));
     }
   } catch (error) {
     console.error('Update failed:', error);
@@ -396,6 +520,7 @@ app.delete('/api/crew/:id', async (req: Request, res: Response) => {
     const crewId = parseInt(id);
     await prisma.booking.deleteMany({ where: { crewMemberId: crewId } });
     await prisma.crewDocument.deleteMany({ where: { crewMemberId: crewId } });
+    await prisma.rateCard.deleteMany({ where: { crewMemberId: crewId } });
     await prisma.crewEmail.deleteMany({ where: { crewMemberId: crewId } });
     await prisma.crewPhone.deleteMany({ where: { crewMemberId: crewId } });
     await prisma.crewAddress.deleteMany({ where: { crewMemberId: crewId } });
@@ -434,7 +559,8 @@ app.get('/api/companies', async (req: Request, res: Response) => {
       },
       orderBy: { name: 'asc' }
     });
-    res.json(companies);
+    const hasAccess = hasSensitiveAccess(req);
+    res.json(companies.map(c => maskCompany(c, hasAccess)));
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch companies' });
   }
@@ -451,7 +577,9 @@ app.get('/api/companies/:id', async (req: Request, res: Response) => {
       }
     });
     if (!company) return res.status(404).json({ error: 'Not found' });
-    res.json(company);
+    
+    const hasAccess = hasSensitiveAccess(req);
+    res.json(maskCompany(company, hasAccess));
   } catch (error) {
     res.status(500).json({ error: 'Failed' });
   }
@@ -459,11 +587,12 @@ app.get('/api/companies/:id', async (req: Request, res: Response) => {
 
 app.post('/api/companies', async (req: Request, res: Response) => {
   try {
-    const { contacts, crewMembers, notes, ...data } = req.body;
+    const { contacts, crewMembers, notes, rating, ...data } = req.body;
     const company = await prisma.company.create({
       data: {
         ...data,
         notes,
+        rating: rating ? parseInt(rating) : 0,
         contacts: { create: contacts || [] },
         crewMembers: {
           connect: (crewMembers || []).map((id: number) => ({ id }))
@@ -471,7 +600,8 @@ app.post('/api/companies', async (req: Request, res: Response) => {
       },
       include: { contacts: true, crewMembers: true }
     });
-    res.status(201).json(company);
+    const hasAccess = hasSensitiveAccess(req);
+    res.status(201).json(maskCompany(company, hasAccess));
   } catch (error) {
     console.error(error);
     res.status(400).json({ error: 'Failed to create company' });
@@ -482,7 +612,7 @@ app.put('/api/companies/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   const companyId = parseInt(id);
   try {
-    const { contacts, crewMembers, notes, ...data } = req.body;
+    const { contacts, crewMembers, notes, rating, ...data } = req.body;
     
     await prisma.companyContact.deleteMany({ where: { companyId } });
 
@@ -491,6 +621,7 @@ app.put('/api/companies/:id', async (req: Request, res: Response) => {
       data: {
         ...data,
         notes,
+        rating: (rating !== undefined && rating !== null) ? parseInt(String(rating)) : undefined,
         contacts: { create: contacts || [] },
         crewMembers: {
           set: [],
@@ -499,7 +630,8 @@ app.put('/api/companies/:id', async (req: Request, res: Response) => {
       },
       include: { contacts: true, crewMembers: true }
     });
-    res.json(updated);
+    const hasAccess = hasSensitiveAccess(req);
+    res.json(maskCompany(updated, hasAccess));
   } catch (error) {
     console.error(error);
     res.status(400).json({ error: 'Update failed' });
@@ -538,14 +670,27 @@ app.get('/api/projects', async (req: Request, res: Response) => {
     const projects = await prisma.project.findMany({
       where,
       include: {
-        positions: { include: { bookings: { include: { crewMember: { include: { emails: true, phones: true } } } } } },
+        positions: { include: { bookings: { include: { rateCard: true, crewMember: { include: { emails: true, phones: true, rateCards: true } } } } } },
         projectDates: true,
         needs: true,
         debriefs: true
       },
       orderBy: { createdAt: 'desc' }
     });
-    res.json(projects);
+
+    const hasAccess = hasSensitiveAccess(req);
+    const maskedProjects = projects.map(project => ({
+      ...project,
+      positions: project.positions.map(pos => ({
+        ...pos,
+        bookings: pos.bookings.map(booking => ({
+          ...maskBooking(booking, hasAccess),
+          crewMember: booking.crewMember ? maskCrewMember(booking.crewMember, hasAccess) : null
+        }))
+      }))
+    }));
+
+    res.json(maskedProjects);
   } catch (error) {
     console.error('FETCH PROJECTS ERROR:', error);
     res.status(500).json({ error: 'Failed' });
@@ -558,7 +703,7 @@ app.get('/api/projects/:id', async (req: Request, res: Response) => {
     const project = await prisma.project.findUnique({
       where: { id: parseInt(id) },
       include: {
-        positions: { include: { bookings: { include: { crewMember: { include: { emails: true, phones: true } } } } } },
+        positions: { include: { bookings: { include: { rateCard: true, crewMember: { include: { emails: true, phones: true, rateCards: true } } } } } },
         projectDates: { orderBy: { startDate: 'asc' } },
         needs: true,
         exports: { orderBy: { createdAt: 'desc' } },
@@ -566,7 +711,22 @@ app.get('/api/projects/:id', async (req: Request, res: Response) => {
         links: { orderBy: { sticky: 'desc' } }
       }
     });
-    res.json(project);
+
+    if (!project) return res.status(404).json({ error: 'Project not found' });
+
+    const hasAccess = hasSensitiveAccess(req);
+    const maskedProject = {
+      ...project,
+      positions: project.positions.map(pos => ({
+        ...pos,
+        bookings: pos.bookings.map(booking => ({
+          ...maskBooking(booking, hasAccess),
+          crewMember: booking.crewMember ? maskCrewMember(booking.crewMember, hasAccess) : null
+        }))
+      }))
+    };
+
+    res.json(maskedProject);
   } catch (error) {
     console.error('FETCH PROJECT ERROR:', error);
     res.status(500).json({ error: 'Failed' });
@@ -1044,10 +1204,55 @@ app.post('/api/projects/:projectId/positions', async (req: Request, res: Respons
   }
 });
 
+app.patch('/api/positions/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { role, quantity, startDate, endDate } = req.body;
+  try {
+    const position = await prisma.position.update({
+      where: { id: parseInt(id) },
+      data: {
+        role,
+        quantity: quantity ? parseInt(quantity) : undefined,
+        startDate: startDate === "" ? null : (startDate ? new Date(startDate) : undefined),
+        endDate: endDate === "" ? null : (endDate ? new Date(endDate) : undefined),
+      }
+    });
+    res.json(position);
+  } catch (error) {
+    res.status(400).json({ error: 'Failed' });
+  }
+});
+
+app.delete('/api/positions/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  try {
+    await prisma.position.delete({ where: { id: parseInt(id) } });
+    res.status(204).send();
+  } catch (error) {
+    res.status(400).json({ error: 'Failed' });
+  }
+});
+
 app.post('/api/positions/:positionId/book', async (req: Request, res: Response) => {
   const { positionId } = req.params;
   const { crewMemberId, status, startDate, endDate, notes } = req.body;
   try {
+    let rateType = null;
+    let rateCardId = null;
+    let selectedRate = null;
+
+    if (crewMemberId) {
+      const crewMember = await prisma.crewMember.findUnique({
+        where: { id: parseInt(crewMemberId) },
+        include: { rateCards: true }
+      });
+      if (crewMember && crewMember.rateCards.length > 0) {
+        rateType = 'RATE_CARD';
+        rateCardId = crewMember.rateCards[0].id;
+        selectedRate = 'rate10hr';
+      }
+    }
+
     const booking = await prisma.booking.create({
       data: {
         positionId: parseInt(positionId),
@@ -1055,29 +1260,52 @@ app.post('/api/positions/:positionId/book', async (req: Request, res: Response) 
         status: status || 'PROPOSED',
         startDate: startDate ? new Date(startDate) : null,
         endDate: endDate ? new Date(endDate) : null,
-        notes
-      }
+        notes,
+        rateType,
+        rateCardId,
+        selectedRate
+      },
+      include: { rateCard: true, crewMember: true }
     });
-    res.status(201).json(booking);
+    res.status(201).json(maskBooking(booking, hasSensitiveAccess(req)));
   } catch (error) {
+    console.error('Error creating booking:', error);
     res.status(400).json({ error: 'Failed' });
   }
 });
 
 app.patch('/api/bookings/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
-  const { status, notes } = req.body;
+  const { 
+    status, notes, startDate, endDate, crewMemberId,
+    rateType, rateCardId, selectedRate, customRate, totalKm, mileageExpenses, mealExpenses, otherExpenses
+  } = req.body;
   try {
     const updatedBooking = await prisma.booking.update({
       where: { id: parseInt(id) },
-      data: { status, notes }
+      data: {
+        status,
+        notes,
+        startDate: startDate === "" ? null : (startDate ? new Date(startDate) : undefined),
+        endDate: endDate === "" ? null : (endDate ? new Date(endDate) : undefined),
+        crewMemberId: crewMemberId ? parseInt(crewMemberId) : undefined,
+        rateType,
+        rateCardId: rateCardId ? parseInt(rateCardId) : (rateCardId === null ? null : undefined),
+        selectedRate,
+        customRate: customRate !== undefined ? parseFloat(customRate) : undefined,
+        totalKm: totalKm !== undefined ? parseFloat(totalKm) : undefined,
+        mileageExpenses: mileageExpenses !== undefined ? (mileageExpenses === "" || mileageExpenses === null ? null : parseFloat(mileageExpenses)) : undefined,
+        mealExpenses: mealExpenses !== undefined ? parseFloat(mealExpenses) : undefined,
+        otherExpenses: otherExpenses !== undefined ? parseFloat(otherExpenses) : undefined
+      },
+      include: { rateCard: true, crewMember: { include: { rateCards: true } } }
     });
-    res.json(updatedBooking);
+    res.json(maskBooking(updatedBooking, hasSensitiveAccess(req)));
   } catch (error) {
+    console.error('Error updating booking:', error);
     res.status(400).json({ error: 'Failed' });
   }
 });
-
 app.delete('/api/bookings/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   try {
@@ -1089,5 +1317,5 @@ app.delete('/api/bookings/:id', async (req: Request, res: Response) => {
 });
 
 app.listen(port, () => {
-  console.log(`Server is running on port ${port}`);
+  console.log(`Server is running on port ${port} (Rating Support Enabled)`);
 });

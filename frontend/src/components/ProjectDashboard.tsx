@@ -5,16 +5,44 @@ import {
   ExternalLink, LayoutGrid, List as ListIcon, Filter, Search, Archive, Tag as TagIcon, 
   RotateCcw, FileText, Users as UsersIcon, ShoppingBag, Package, Clock, CheckCircle, 
   XCircle, Upload, Loader2, Cloud, Minus, ChevronDown, ChevronUp, UserPlus, Check,
-  Image as ImageIcon, FileAudio, FileVideo, Download, Eye, File, Folder, MessageSquare, AlertCircle, CheckSquare, Smile, Frown, HelpCircle, Heart, Star, Truck, ChefHat, IdCard
+  Image as ImageIcon, FileAudio, FileVideo, Download, Eye, File, Folder, MessageSquare, AlertCircle, CheckSquare, Smile, Frown, HelpCircle, Heart, Star, Truck, ChefHat, IdCard, DollarSign
 } from 'lucide-react';
 import LocationInput from './LocationInput';
+import { useAuth } from '../auth/AuthProvider';
 
 interface ProjectDate { id?: number; label: string; startDate: string; endDate: string; }
 interface ProjectNeed { id: number; name: string; quantity: number; category: string; subCategory?: string; location?: string; fromDate?: string; untilDate?: string; }
 interface ProjectDebrief { id: number; content: string; category: string; sentiment: string; resolved: boolean; important: boolean; createdAt: string; }
 interface ProjectLink { id: number; title: string; url: string; sticky: boolean; createdAt: string; }
 interface ProjectExport { id: number; filename: string; type: 'PDF' | 'CSV'; version: number; createdAt: string; }
-interface Position { id: number; role: string; quantity: number; startDate?: string; endDate?: string; bookings: any[]; }
+interface RateCard { id?: number; rate8hr?: number; rate10hr?: number; rate12hr?: number; travelDayRate?: number; buyoutRate?: number; mileageRate?: number; }
+
+interface Booking {
+  id: number;
+  status: string;
+  startDate?: string;
+  endDate?: string;
+  crewMemberId?: number;
+  crewMember?: {
+    id: number;
+    firstName: string;
+    lastName: string;
+    displayName?: string;
+    type: string;
+    rating?: number;
+    rateCards?: RateCard[];
+  };
+  notes?: string;
+  rateType?: 'RATE_CARD' | 'CUSTOM_DAY' | 'CUSTOM_TOTAL';
+  rateCardId?: number;
+  rateCard?: RateCard;
+  customRate?: number;
+  mileageExpenses?: number;
+  mealExpenses?: number;
+  otherExpenses?: number;
+}
+
+interface Position { id: number; role: string; quantity: number; startDate?: string; endDate?: string; bookings: Booking[]; }
 interface Project {
   id: number; name: string; description?: string; status: string; location?: string;
   startDate?: string; endDate?: string; archived: boolean; tags: string[];
@@ -30,6 +58,181 @@ const getProjectMetrics = (project: Project) => {
   const openPositions = Math.max(0, totalPositions - confirmedBookings);
   const fillPercentage = totalPositions > 0 ? Math.round((confirmedBookings / totalPositions) * 100) : 0;
   return { totalPositions, confirmedBookings, openPositions, fillPercentage };
+};
+
+const parseNum = (val: any) => typeof val === 'string' ? parseFloat(val.replace(',', '.')) || 0 : Number(val || 0);
+
+const calculateBookingTotal = (booking: Partial<Booking>) => {
+  if (!booking.startDate || !booking.endDate) return 0;
+  const start = new Date(booking.startDate);
+  const end = new Date(booking.endDate);
+  const days = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1);
+
+  let baseRate = 0;
+
+  if (booking.rateType === 'CUSTOM_TOTAL') {
+    baseRate = parseNum(booking.customRate);
+  } else if (booking.rateType === 'CUSTOM_DAY') {
+    baseRate = parseNum(booking.customRate) * days;
+  } else if (booking.rateType === 'RATE_CARD' && booking.rateCard && booking.selectedRate) {
+    const rateValue = (booking.rateCard as any)[booking.selectedRate] || 0;
+    baseRate = rateValue * days;
+  }
+
+  const defaultMileageRate = booking.rateCard?.mileageRate || booking.crewMember?.rateCards?.[0]?.mileageRate || 0;
+  const appliedMileageRate = (booking.mileageExpenses !== undefined && booking.mileageExpenses !== null && booking.mileageExpenses !== '') 
+    ? parseNum(booking.mileageExpenses) 
+    : defaultMileageRate;
+    
+  const mileageTotal = parseNum(booking.totalKm) * appliedMileageRate;
+
+  return baseRate + mileageTotal + parseNum(booking.mealExpenses) + parseNum(booking.otherExpenses);
+};
+
+const EuropeanNumberInput: React.FC<{
+  value: any;
+  onChange: (val: string) => void;
+  placeholder?: string;
+  className?: string;
+}> = ({ value, onChange, placeholder, className }) => {
+  const [displayValue, setDisplayValue] = useState(String(value ?? '').replace('.', ','));
+
+  useEffect(() => {
+    setDisplayValue(String(value ?? '').replace('.', ','));
+  }, [value]);
+
+  return (
+    <input
+      type="text"
+      className={className}
+      placeholder={placeholder}
+      value={displayValue}
+      onChange={(e) => {
+        const val = e.target.value;
+        if (/^[0-9]*[.,]?[0-9]*$/.test(val) || val === '') {
+          setDisplayValue(val);
+          onChange(val);
+        }
+      }}
+    />
+  );
+};
+
+interface CrewMember {
+  id: number;
+  firstName: string;
+  lastName: string;
+  displayName?: string;
+  type: string;
+  rating?: number;
+  rateCards?: RateCard[];
+  skills: { name: string }[];
+}
+
+const SearchableCrewDropdown: React.FC<{
+  allCrew: CrewMember[];
+  role: string;
+  onSelect: (id: number) => void;
+  hasSensitiveAccess: boolean;
+}> = ({ allCrew, role, onSelect, hasSensitiveAccess }) => {
+  const [searchTerm, setSearchTerm] = useState('');
+  const [isOpen, setIsOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const filteredCrew = allCrew
+    .filter(c => c.skills.some((s: any) => s.name.toLowerCase() === role.toLowerCase()))
+    .filter(c => {
+      if (!searchTerm) return true;
+      const fullSearch = searchTerm.toLowerCase();
+      return (
+        c.firstName.toLowerCase().includes(fullSearch) ||
+        c.lastName.toLowerCase().includes(fullSearch) ||
+        (c.displayName || '').toLowerCase().includes(fullSearch)
+      );
+    });
+
+  const displayCrew = searchTerm ? filteredCrew : filteredCrew.slice(0, 5);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  return (
+    <div className="relative" ref={dropdownRef}>
+      <div 
+        className="flex items-center gap-2 border border-gray-200 rounded-xl px-4 py-3 bg-white w-full cursor-pointer hover:border-blue-400 transition-all shadow-sm"
+        onClick={() => setIsOpen(!isOpen)}
+      >
+        <Search size={14} className="text-gray-400" />
+        <span className="text-xs font-bold text-gray-400 uppercase tracking-widest truncate">
+          {isOpen ? 'Searching...' : 'Select Crew Member...'}
+        </span>
+      </div>
+
+      {isOpen && (
+        <div className="absolute z-50 left-0 right-0 mt-2 bg-white border border-gray-100 rounded-[1.5rem] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+          <div className="p-3 border-b border-gray-50 bg-gray-50/50">
+            <input 
+              autoFocus
+              className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500 shadow-inner"
+              placeholder="Type name to search..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              onClick={(e) => e.stopPropagation()}
+            />
+          </div>
+          <div className="max-h-60 overflow-y-auto no-scrollbar">
+            {displayCrew.length > 0 ? (
+              displayCrew.map(c => (
+                <button
+                  key={c.id}
+                  className="w-full text-left px-5 py-4 hover:bg-blue-50 transition-colors border-b border-gray-50 last:border-0 flex items-center justify-between group"
+                  onClick={() => {
+                    onSelect(c.id);
+                    setIsOpen(false);
+                    setSearchTerm('');
+                  }}
+                >
+                  <div className="flex flex-col">
+                    <span className="text-[11px] font-black text-gray-900 uppercase tracking-tight group-hover:text-blue-600 transition-colors">
+                      {c.displayName || `${c.firstName} ${c.lastName}`}
+                    </span>
+                    <span className="text-[8px] font-black text-gray-400 uppercase tracking-[0.1em]">
+                      {c.type.replace('_', ' ')}
+                    </span>
+                  </div>
+                  {hasSensitiveAccess && (
+                    <div className="flex gap-0.5">
+                      {[1, 2, 3, 4, 5].map(star => (
+                        <Star key={star} size={8} className={star <= (c.rating || 0) ? 'fill-amber-400 text-amber-400' : 'text-gray-200'} />
+                      ))}
+                    </div>
+                  )}
+                </button>
+              ))
+            ) : (
+              <div className="p-8 text-center text-[10px] font-black text-gray-300 uppercase tracking-widest">
+                No matching crew found
+              </div>
+            )}
+          </div>
+          {!searchTerm && filteredCrew.length > 5 && (
+            <div className="p-3 bg-gray-50 text-center border-t border-gray-50">
+              <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest">
+                Showing top 5 — search to see more ({filteredCrew.length} total)
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 };
 
 const AutocompleteInput: React.FC<{
@@ -78,6 +281,8 @@ const getEmbedUrl = (url: string) => {
 };
 
 const ProjectDashboard: React.FC = () => {
+  const { user } = useAuth();
+  const hasSensitiveAccess = user?.roles?.some(r => ['Admin', 'Accountant', 'Producer'].includes(r));
   const [projects, setProjects] = useState<Project[]>([]);
   const [allCrew, setAllCrew] = useState<any[]>([]);
   const [projectFiles, setProjectFiles] = useState<any[]>([]);
@@ -115,6 +320,10 @@ const ProjectDashboard: React.FC = () => {
   const [tempEditingLink, setTempEditingLink] = useState<Partial<ProjectLink>>({});
   const [newLink, setNewLink] = useState({ url: '', title: '', sticky: false });
   const [expandedLinkIds, setExpandedLinkIds] = useState<number[]>([]);
+  const [editingBookingId, setEditingBookingId] = useState<number | null>(null);
+  const [editingBookingData, setEditingBookingData] = useState<any>({});
+  const [editingPositionId, setEditingPositionId] = useState<number | null>(null);
+  const [editingPositionData, setEditingPositionData] = useState<any>({});
 
   const handleAddLink = async (e: React.FormEvent) => {
     e.preventDefault(); if (!selectedProject || !newLink.url) return;
@@ -415,9 +624,38 @@ const ProjectDashboard: React.FC = () => {
     } catch (error: any) { alert("Upload failed"); } finally { setUploading(false); }
   };
 
-  const handleUpdateBookingStatus = async (bookingId: number, status: string) => {
-    try { await axios.patch(`http://localhost:3001/api/bookings/${bookingId}`, { status }); if (selectedProject) handleViewDetails(selectedProject.id, true); } catch (error) { console.error(error); }
+  const handleUpdateBooking = async (bookingId: number, data: any) => {
+    try { 
+      const sanitizedData = {
+        ...data,
+        customRate: typeof data.customRate === 'string' ? parseFloat(data.customRate.replace(',', '.')) : data.customRate,
+        totalKm: typeof data.totalKm === 'string' ? parseFloat(data.totalKm.replace(',', '.')) : data.totalKm,
+        mileageExpenses: typeof data.mileageExpenses === 'string' ? (data.mileageExpenses === '' ? null : parseFloat(data.mileageExpenses.replace(',', '.'))) : data.mileageExpenses,
+        mealExpenses: typeof data.mealExpenses === 'string' ? parseFloat(data.mealExpenses.replace(',', '.')) : data.mealExpenses,
+        otherExpenses: typeof data.otherExpenses === 'string' ? parseFloat(data.otherExpenses.replace(',', '.')) : data.otherExpenses,
+      };
+      await axios.patch(`http://localhost:3001/api/bookings/${bookingId}`, sanitizedData); 
+      setEditingBookingId(null);
+      if (selectedProject) handleViewDetails(selectedProject.id, true); 
+    } catch (error) { console.error(error); }
   };
+
+  const handleUpdatePosition = async (positionId: number, data: any) => {
+    try {
+      await axios.patch(`http://localhost:3001/api/positions/${positionId}`, data);
+      setEditingPositionId(null);
+      if (selectedProject) handleViewDetails(selectedProject.id, true);
+    } catch (error) { console.error(error); }
+  };
+
+  const handleDeletePosition = async (id: number) => {
+    if (!window.confirm('Delete this position and all its bookings?')) return;
+    try {
+      await axios.delete(`http://localhost:3001/api/positions/${id}`);
+      if (selectedProject) handleViewDetails(selectedProject.id, true);
+    } catch (error) { console.error(error); }
+  };
+
   const handleAllocateCrew = async (positionId: number, crewMemberId: number) => {
     try { await axios.post(`http://localhost:3001/api/positions/${positionId}/book`, { crewMemberId, status: 'PROPOSED' }); if (selectedProject) handleViewDetails(selectedProject.id, true); } catch (error) { console.error(error); }
   };
@@ -1069,7 +1307,7 @@ const ProjectDashboard: React.FC = () => {
                         <p className="text-[10px] text-blue-700/60 font-black uppercase tracking-widest mt-1">Manage project-specific roles and allocations.</p>
                       </div>
                     </div>
-                    <button 
+                    <button
                       onClick={() => { setIsAddingPosition(!isAddingPosition); setNewPositionData({ role: '', quantity: 1, startDate: '', endDate: '' }); }}
                       className="bg-blue-600 text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-3 hover:bg-blue-700 transition shadow-xl shadow-blue-100"
                     >
@@ -1077,8 +1315,23 @@ const ProjectDashboard: React.FC = () => {
                     </button>
                   </div>
 
-                  {isAddingPosition && (
-                    <form onSubmit={handleAddPosition} className="bg-white p-10 rounded-[2.5rem] border-2 border-blue-100 shadow-xl space-y-8 animate-in slide-in-from-top-4 duration-300">
+                  {hasSensitiveAccess && (
+                    <div className="bg-amber-50/50 p-8 rounded-[2rem] border border-amber-100/50 shadow-inner flex items-center justify-between">
+                      <div>
+                        <p className="text-[10px] font-black text-amber-600 uppercase tracking-widest mb-1">Estimated Personnel Expenditure</p>
+                        <h3 className="text-3xl font-black text-amber-900">
+                          €{selectedProject.positions.reduce((acc, pos) => {
+                            return acc + pos.bookings.reduce((bAcc, b) => bAcc + calculateBookingTotal(b), 0);
+                          }, 0).toLocaleString('de-DE', { minimumFractionDigits: 2 })}
+                        </h3>
+                      </div>
+                      <div className="p-4 bg-amber-500 text-white rounded-2xl shadow-lg">
+                        <DollarSign size={24} />
+                      </div>
+                    </div>
+                    )}
+
+                    {isAddingPosition && (                    <form onSubmit={handleAddPosition} className="bg-white p-10 rounded-[2.5rem] border-2 border-blue-100 shadow-xl space-y-8 animate-in slide-in-from-top-4 duration-300">
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                         <AutocompleteInput 
                           label="Role / Skill" 
@@ -1130,9 +1383,73 @@ const ProjectDashboard: React.FC = () => {
                       selectedProject.positions.map((pos: Position) => {
                         const confirmedCount = pos.bookings.filter(b => b.status === 'CONFIRMED').length;
                         const fillRate = Math.round((confirmedCount / (pos.quantity || 1)) * 100);
-                        
+                        const positionTotal = pos.bookings.reduce((acc, b) => acc + calculateBookingTotal(b), 0);
+                        const isEditingPosition = editingPositionId === pos.id;
+
+                        if (isEditingPosition) {
+                          return (
+                            <div key={pos.id} className="p-8 bg-blue-50/50 border border-blue-100 rounded-[2.5rem] animate-in fade-in zoom-in-95 duration-200">
+                              <div className="flex justify-between items-center mb-6">
+                                <h3 className="text-[10px] font-black text-blue-600 uppercase tracking-widest">Edit Position</h3>
+                                <button onClick={() => setEditingPositionId(null)} className="text-gray-400 hover:text-gray-600"><X size={18} /></button>
+                              </div>
+                              <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
+                                <div className="space-y-1">
+                                  <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1">Role</label>
+                                  <input 
+                                    className="w-full border border-blue-200 rounded-xl px-4 py-2.5 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500"
+                                    value={editingPositionData.role}
+                                    onChange={(e) => setEditingPositionData({...editingPositionData, role: e.target.value})}
+                                  />
+                                </div>
+                                <div className="space-y-1">
+                                  <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1">Quantity</label>
+                                  <input 
+                                    type="number" min="1"
+                                    className="w-full border border-blue-200 rounded-xl px-4 py-2.5 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500"
+                                    value={editingPositionData.quantity}
+                                    onChange={(e) => setEditingPositionData({...editingPositionData, quantity: parseInt(e.target.value) || 1})}
+                                  />
+                                </div>
+                                <div className="space-y-1">
+                                  <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1">Start Date</label>
+                                  <input 
+                                    type="date"
+                                    className="w-full border border-blue-200 rounded-xl px-4 py-2.5 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500"
+                                    value={editingPositionData.startDate?.split('T')[0] || ''}
+                                    onChange={(e) => setEditingPositionData({...editingPositionData, startDate: e.target.value})}
+                                  />
+                                </div>
+                                <div className="space-y-1">
+                                  <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1">End Date</label>
+                                  <input 
+                                    type="date"
+                                    className="w-full border border-blue-200 rounded-xl px-4 py-2.5 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500"
+                                    value={editingPositionData.endDate?.split('T')[0] || ''}
+                                    onChange={(e) => setEditingPositionData({...editingPositionData, endDate: e.target.value})}
+                                  />
+                                </div>
+                              </div>
+                              <div className="flex justify-end gap-3">
+                                <button 
+                                  onClick={() => handleDeletePosition(pos.id)}
+                                  className="bg-red-50 text-red-600 px-6 py-3 rounded-xl text-[9px] font-black uppercase tracking-widest hover:bg-red-100 transition"
+                                >
+                                  Delete Position
+                                </button>
+                                <button 
+                                  onClick={() => handleUpdatePosition(pos.id, editingPositionData)}
+                                  className="bg-blue-600 text-white px-10 py-3 rounded-xl text-[9px] font-black uppercase tracking-widest shadow-lg shadow-blue-100 hover:bg-blue-700 transition"
+                                >
+                                  Save Changes
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        }
+
                         return (
-                          <div key={pos.id} className="p-8 bg-white border border-gray-100 rounded-[2.5rem] shadow-sm hover:shadow-md transition-shadow">
+                          <div key={pos.id} className="p-8 bg-white border border-gray-100 rounded-[2.5rem] shadow-sm hover:shadow-md transition-shadow group/position">
                             <div className="flex flex-col space-y-8">
                               {/* Position Header */}
                               <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-gray-50">
@@ -1142,6 +1459,34 @@ const ProjectDashboard: React.FC = () => {
                                     <span className={`text-[9px] font-black px-2.5 py-1 rounded-full uppercase tracking-[0.2em] border ${confirmedCount >= (pos.quantity || 1) ? 'bg-green-50 text-green-600 border-green-100' : 'bg-blue-50 text-blue-600 border-blue-100'}`}>
                                       {pos.quantity || 1} Needed
                                     </span>
+                                    {hasSensitiveAccess && positionTotal > 0 && (
+                                      <div className="flex items-center gap-1.5 px-3 py-1 bg-amber-50 rounded-lg border border-amber-100">
+                                        <DollarSign size={10} className="text-amber-600" />
+                                        <span className="text-[10px] font-black text-amber-700 uppercase tracking-tighter">€{positionTotal.toLocaleString('de-DE', { minimumFractionDigits: 2 })} Total</span>
+                                      </div>
+                                    )}
+                                    <div className="flex items-center gap-1 opacity-0 group-hover/position:opacity-100 transition-opacity ml-2">
+                                      <button 
+                                        onClick={() => {
+                                          setEditingPositionId(pos.id);
+                                          setEditingPositionData({
+                                            role: pos.role,
+                                            quantity: pos.quantity,
+                                            startDate: pos.startDate,
+                                            endDate: pos.endDate
+                                          });
+                                        }}
+                                        className="p-1.5 text-gray-300 hover:text-blue-500 transition-colors"
+                                      >
+                                        <Edit3 size={16} />
+                                      </button>
+                                      <button 
+                                        onClick={() => handleDeletePosition(pos.id)}
+                                        className="p-1.5 text-gray-300 hover:text-red-500 transition-colors"
+                                      >
+                                        <Trash2 size={16} />
+                                      </button>
+                                    </div>
                                   </div>
                                   <div className="flex items-center gap-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">
                                     <div className="flex items-center gap-1.5"><Calendar size={12} /> {formatDate(pos.startDate)} — {formatDate(pos.endDate)}</div>
@@ -1154,21 +1499,12 @@ const ProjectDashboard: React.FC = () => {
                                   <h5 className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-3 ml-1 flex items-center gap-2">
                                     <UserPlus size={12} /> Allocate Qualified Personnel
                                   </h5>
-                                  <select 
-                                    className="text-xs font-bold border border-gray-200 rounded-xl px-4 py-3 bg-white w-full outline-none focus:ring-2 focus:ring-blue-500 shadow-sm uppercase transition-all"
-                                    onChange={(e) => { if (e.target.value) handleAllocateCrew(pos.id, Number(e.target.value)); e.target.value = ""; }}
-                                    defaultValue=""
-                                  >
-                                    <option value="" disabled>SELECT QUALIFIED CREW...</option>
-                                    {allCrew
-                                      .filter(c => c.skills.some((s: any) => s.name.toLowerCase() === pos.role.toLowerCase()))
-                                      .map(c => (
-                                        <option key={c.id} value={c.id}>
-                                          {c.displayName || `${c.firstName} ${c.lastName}`.toUpperCase()}
-                                        </option>
-                                      ))
-                                    }
-                                  </select>
+                                  <SearchableCrewDropdown 
+                                    allCrew={allCrew as any} 
+                                    role={pos.role} 
+                                    onSelect={(crewMemberId) => handleAllocateCrew(pos.id, crewMemberId)} 
+                                    hasSensitiveAccess={hasSensitiveAccess}
+                                  />
                                   <div className="mt-2 text-[8px] font-black text-gray-300 uppercase tracking-tighter text-right">
                                     Only showing crew with "{pos.role}" skill
                                   </div>
@@ -1196,8 +1532,198 @@ const ProjectDashboard: React.FC = () => {
                                       }
                                     };
 
+                                    const isEditing = editingBookingId === booking.id;
+
+                                    if (isEditing) {
+                                      return (
+                                        <div key={booking.id} className="flex flex-col p-5 bg-blue-50 border border-blue-200 rounded-3xl shadow-lg animate-in zoom-in-95 duration-200">
+                                          <div className="flex justify-between items-center mb-4">
+                                            <h4 className="text-[10px] font-black text-blue-600 uppercase tracking-widest">Edit Booking</h4>
+                                            <button onClick={() => setEditingBookingId(null)} className="text-gray-400 hover:text-gray-600"><X size={14} /></button>
+                                          </div>
+                                          
+                                          <div className="space-y-4">
+                                            <div className="space-y-1">
+                                              <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Status</label>
+                                              <select 
+                                                className="w-full text-[10px] font-bold uppercase bg-white border border-blue-100 rounded-lg px-2 py-2 outline-none focus:ring-2 focus:ring-blue-500"
+                                                value={editingBookingData.status}
+                                                onChange={(e) => setEditingBookingData({...editingBookingData, status: e.target.value})}
+                                              >
+                                                {BOOKING_STATUS_OPTIONS.map(opt => (
+                                                  <option key={opt} value={opt}>{opt.replace(/_/g, ' ')}</option>
+                                                ))}
+                                              </select>
+                                            </div>
+
+                                            <div className="grid grid-cols-2 gap-2">
+                                              <div className="space-y-1">
+                                                <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest">From</label>
+                                                <input 
+                                                  type="date"
+                                                  className="w-full text-[10px] font-bold bg-white border border-blue-100 rounded-lg px-2 py-2 outline-none focus:ring-2 focus:ring-blue-500"
+                                                  value={editingBookingData.startDate?.split('T')[0] || ''}
+                                                  onChange={(e) => setEditingBookingData({...editingBookingData, startDate: e.target.value})}
+                                                />
+                                              </div>
+                                              <div className="space-y-1">
+                                                <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Until</label>
+                                                <input 
+                                                  type="date"
+                                                  className="w-full text-[10px] font-bold bg-white border border-blue-100 rounded-lg px-2 py-2 outline-none focus:ring-2 focus:ring-blue-500"
+                                                  value={editingBookingData.endDate?.split('T')[0] || ''}
+                                                  onChange={(e) => setEditingBookingData({...editingBookingData, endDate: e.target.value})}
+                                                />
+                                              </div>
+                                            </div>
+
+                                            <div className="space-y-1">
+                                              <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Notes</label>
+                                              <textarea 
+                                                className="w-full text-[10px] font-bold bg-white border border-blue-100 rounded-lg px-2 py-2 outline-none focus:ring-2 focus:ring-blue-500 h-16 resize-none"
+                                                placeholder="Booking notes..."
+                                                value={editingBookingData.notes || ''}
+                                                onChange={(e) => setEditingBookingData({...editingBookingData, notes: e.target.value})}
+                                              />
+                                            </div>
+
+                                            {hasSensitiveAccess && (
+                                              <div className="space-y-4 border-t border-blue-100 pt-4 mt-4">
+                                                <div className="flex items-center gap-2 text-[9px] font-black text-amber-600 uppercase tracking-widest mb-2">
+                                                  <DollarSign size={12} /> Financial configuration
+                                                </div>
+                                                
+                                                <div className="space-y-3">
+                                                  <div className="space-y-1">
+                                                    <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Rate Type</label>
+                                                    <select 
+                                                      className="w-full text-[10px] font-bold uppercase bg-white border border-blue-100 rounded-lg px-2 py-2 outline-none focus:ring-2 focus:ring-blue-500"
+                                                      value={editingBookingData.rateType || ''}
+                                                      onChange={(e) => setEditingBookingData({...editingBookingData, rateType: e.target.value as any})}
+                                                    >
+                                                      <option value="">None / TBD</option>
+                                                      <option value="RATE_CARD">Use Rate Card</option>
+                                                      <option value="CUSTOM_DAY">Custom Day Rate</option>
+                                                      <option value="CUSTOM_TOTAL">Custom Total Rate</option>
+                                                    </select>
+                                                  </div>
+
+                                                  {editingBookingData.rateType === 'RATE_CARD' && (
+                                                    <div className="space-y-3">
+                                                      <div className="space-y-1">
+                                                        <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Select Rate Card</label>
+                                                        <select 
+                                                          className="w-full text-[10px] font-bold uppercase bg-white border border-blue-100 rounded-lg px-2 py-2 outline-none focus:ring-2 focus:ring-blue-500"
+                                                          value={editingBookingData.rateCardId || ''}
+                                                          onChange={(e) => {
+                                                            const id = parseInt(e.target.value);
+                                                            const card = booking.crewMember?.rateCards?.find(rc => rc.id === id);
+                                                            setEditingBookingData({...editingBookingData, rateCardId: id, rateCard: card});
+                                                          }}
+                                                        >
+                                                          <option value="" disabled>Choose a card...</option>
+                                                          {booking.crewMember?.rateCards?.map(rc => (
+                                                            <option key={rc.id} value={rc.id}>
+                                                              {rc.title || 'Untitled Card'} (€{rc.rate10hr}/10h)
+                                                            </option>
+                                                          ))}
+                                                        </select>
+                                                      </div>
+                                                      
+                                                      <div className="space-y-1">
+                                                        <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Select Specific Rate</label>
+                                                        <select 
+                                                          className="w-full text-[10px] font-bold uppercase bg-white border border-blue-100 rounded-lg px-2 py-2 outline-none focus:ring-2 focus:ring-blue-500"
+                                                          value={editingBookingData.selectedRate || ''}
+                                                          onChange={(e) => setEditingBookingData({...editingBookingData, selectedRate: e.target.value})}
+                                                        >
+                                                          <option value="" disabled>Choose an entry...</option>
+                                                          <option value="rate8hr">8 Hour Rate</option>
+                                                          <option value="rate10hr">10 Hour Rate</option>
+                                                          <option value="rate12hr">12 Hour Rate</option>
+                                                          <option value="travelDayRate">Travel Day</option>
+                                                          <option value="buyoutRate">Buyout</option>
+                                                        </select>
+                                                      </div>
+                                                    </div>
+                                                  )}
+
+                                                  {(editingBookingData.rateType === 'CUSTOM_DAY' || editingBookingData.rateType === 'CUSTOM_TOTAL') && (
+                                                    <div className="space-y-1">
+                                                      <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Custom Amount (€)</label>
+                                                      <EuropeanNumberInput 
+                                                        className="w-full text-[10px] font-bold bg-white border border-blue-100 rounded-lg px-2 py-2 outline-none focus:ring-2 focus:ring-blue-500"
+                                                        placeholder="e.g. 500,00"
+                                                        value={editingBookingData.customRate}
+                                                        onChange={(val) => setEditingBookingData({...editingBookingData, customRate: val})}
+                                                      />
+                                                    </div>
+                                                  )}
+
+                                                  <div className="space-y-1">
+                                                    <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Total Kilometers</label>
+                                                    <EuropeanNumberInput 
+                                                      className="w-full text-[10px] font-bold bg-white border border-blue-100 rounded-lg px-2 py-2 outline-none focus:ring-2 focus:ring-blue-500"
+                                                      placeholder="e.g. 150,5"
+                                                      value={editingBookingData.totalKm}
+                                                      onChange={(val) => setEditingBookingData({...editingBookingData, totalKm: val})}
+                                                    />
+                                                  </div>
+
+                                                  <div className="grid grid-cols-3 gap-2">
+                                                    <div className="space-y-1">
+                                                      <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Rate / km (€)</label>
+                                                      <EuropeanNumberInput 
+                                                        className="w-full text-[10px] font-bold bg-white border border-blue-100 rounded-lg px-2 py-2 outline-none focus:ring-2 focus:ring-blue-500"
+                                                        placeholder={(() => {
+                                                          const activeMileageRate = editingBookingData.rateCard?.mileageRate || booking.crewMember?.rateCards?.[0]?.mileageRate || 0;
+                                                          return activeMileageRate.toLocaleString('de-DE', { minimumFractionDigits: 2 });
+                                                        })()}
+                                                        value={editingBookingData.mileageExpenses}
+                                                        onChange={(val) => setEditingBookingData({...editingBookingData, mileageExpenses: val})}
+                                                      />
+                                                    </div>
+                                                    <div className="space-y-1">
+                                                      <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Meals (€)</label>
+                                                      <EuropeanNumberInput 
+                                                        className="w-full text-[10px] font-bold bg-white border border-blue-100 rounded-lg px-2 py-2 outline-none focus:ring-2 focus:ring-blue-500"
+                                                        placeholder="0,00"
+                                                        value={editingBookingData.mealExpenses}
+                                                        onChange={(val) => setEditingBookingData({...editingBookingData, mealExpenses: val})}
+                                                      />
+                                                    </div>
+                                                    <div className="space-y-1">
+                                                      <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Other (€)</label>
+                                                      <EuropeanNumberInput 
+                                                        className="w-full text-[10px] font-bold bg-white border border-blue-100 rounded-lg px-2 py-2 outline-none focus:ring-2 focus:ring-blue-500"
+                                                        placeholder="0,00"
+                                                        value={editingBookingData.otherExpenses}
+                                                        onChange={(val) => setEditingBookingData({...editingBookingData, otherExpenses: val})}
+                                                      />
+                                                    </div>
+                                                  </div>
+
+                                                  <div className="bg-amber-600/10 p-3 rounded-xl border border-amber-600/20 flex justify-between items-center">
+                                                    <span className="text-[8px] font-black text-amber-900 uppercase tracking-widest">Estimated Total</span>
+                                                    <span className="text-xs font-black text-amber-900">€{calculateBookingTotal(editingBookingData).toLocaleString('de-DE', { minimumFractionDigits: 2 })}</span>
+                                                  </div>
+                                                </div>
+                                              </div>
+                                            )}
+
+                                            <button 
+                                              onClick={() => handleUpdateBooking(booking.id, editingBookingData)}
+                                              className="w-full bg-blue-600 text-white py-2 rounded-xl text-[9px] font-black uppercase tracking-widest hover:bg-blue-700 transition shadow-md shadow-blue-100"
+                                            >
+                                              Save Changes
+                                            </button>
+                                          </div>
+                                        </div>
+                                      );
+                                    }
+
                                     return (
-                                      <div key={booking.id} className="flex flex-col p-5 bg-white border border-gray-100 rounded-3xl shadow-sm hover:shadow-md transition-all group">
+                                      <div key={booking.id} className="flex flex-col p-5 bg-white border border-gray-100 rounded-3xl shadow-sm hover:shadow-md transition-all group/booking">
                                         <div className="flex justify-between items-start mb-4">
                                           <div className="flex items-center gap-3">
                                             <div className={`w-2.5 h-2.5 rounded-full ${getStatusStyles(booking.status)}`} />
@@ -1205,29 +1731,106 @@ const ProjectDashboard: React.FC = () => {
                                               <div className="text-sm font-black text-gray-900 uppercase tracking-tight truncate max-w-[120px]">
                                                 {booking.crewMember ? (booking.crewMember.displayName || `${booking.crewMember.firstName} ${booking.crewMember.lastName}`) : 'Unknown'}
                                               </div>
-                                              <div className="text-[8px] text-gray-400 font-black uppercase tracking-widest mt-0.5">{booking.status.replace(/_/g, ' ')}</div>
+                                              <div className="flex items-center gap-2">
+                                                <div className="text-[8px] text-gray-400 font-black uppercase tracking-widest mt-0.5">{booking.status.replace(/_/g, ' ')}</div>
+                                                {hasSensitiveAccess && booking.crewMember?.rating && (
+                                                  <div className="flex gap-0.5">
+                                                    {[1, 2, 3, 4, 5].map(star => (
+                                                      <Star key={star} size={8} className={star <= (booking.crewMember?.rating || 0) ? 'fill-amber-400 text-amber-400' : 'text-gray-200'} />
+                                                    ))}
+                                                  </div>
+                                                )}
+                                              </div>
                                             </div>
                                           </div>
-                                          <button 
-                                            onClick={async () => {
-                                              if(window.confirm('Remove this booking?')) {
-                                                try {
-                                                  await axios.delete(`http://localhost:3001/api/bookings/${booking.id}`);
-                                                  handleViewDetails(selectedProject.id, true);
-                                                } catch(e) { alert('Failed to remove'); }
-                                              }
-                                            }}
-                                            className="p-1.5 text-gray-200 hover:text-red-500 transition-colors"
-                                          >
-                                            <X size={14} />
-                                          </button>
+                                          <div className="flex items-center gap-1 opacity-0 group-hover/booking:opacity-100 transition-opacity">
+                                            <button 
+                                              onClick={() => {
+                                                setEditingBookingId(booking.id);
+                                                setEditingBookingData({
+                                                  status: booking.status,
+                                                  startDate: booking.startDate,
+                                                  endDate: booking.endDate,
+                                                  notes: booking.notes,
+                                                  rateType: booking.rateType,
+                                                  rateCardId: booking.rateCardId,
+                                                  customRate: booking.customRate,
+                                                  mileageExpenses: booking.mileageExpenses,
+                                                  mealExpenses: booking.mealExpenses,
+                                                  otherExpenses: booking.otherExpenses
+                                                });
+                                              }}
+                                              className="p-1.5 text-gray-300 hover:text-blue-500 transition-colors"
+                                            >
+                                              <Edit3 size={14} />
+                                            </button>
+                                            <button 
+                                              onClick={async () => {
+                                                if(window.confirm('Remove this booking?')) {
+                                                  try {
+                                                    await axios.delete(`http://localhost:3001/api/bookings/${booking.id}`);
+                                                    handleViewDetails(selectedProject.id, true);
+                                                  } catch(e) { alert('Failed to remove'); }
+                                                }
+                                              }}
+                                              className="p-1.5 text-gray-300 hover:text-red-500 transition-colors"
+                                            >
+                                              <Trash2 size={14} />
+                                            </button>
+                                          </div>
                                         </div>
+
+                                        {(booking.startDate || booking.endDate) && (
+                                          <div className="mb-3 flex items-center gap-2 text-[8px] font-black text-gray-400 uppercase tracking-tighter">
+                                            <Calendar size={10} /> {formatDate(booking.startDate)} — {formatDate(booking.endDate)}
+                                          </div>
+                                        )}
+
+                                        {booking.notes && (
+                                          <div className="mb-4 p-2 bg-gray-50 rounded-lg text-[8px] text-gray-500 font-medium italic line-clamp-2">
+                                            "{booking.notes}"
+                                          </div>
+                                        )}
+
+                                        {hasSensitiveAccess && booking.crewMember?.rateCards && booking.crewMember.rateCards.length > 0 && (
+                                          <div className="mb-4 space-y-2 border-t border-amber-50 pt-3">
+                                            <div className="text-[8px] font-black text-amber-600 uppercase tracking-widest flex items-center justify-between">
+                                              <div className="flex items-center gap-1"><DollarSign size={10} /> {booking.rateType === 'RATE_CARD' ? 'Active Rate Card' : 'Custom Pricing'}</div>
+                                              {booking.rateType === 'RATE_CARD' && booking.rateCard && (
+                                                <div className="text-[7px] bg-amber-100/50 px-1.5 py-0.5 rounded italic truncate max-w-[80px]">
+                                                  {booking.rateCard.title || 'Untitled Card'}
+                                                </div>
+                                              )}
+                                            </div>
+                                            <div className="grid grid-cols-2 gap-x-4 gap-y-1 bg-amber-50/30 p-2 rounded-xl border border-amber-100/50">
+                                              <div className="flex justify-between items-center"><span className="text-[7px] font-bold text-gray-400 uppercase">Rate</span><span className="text-[9px] font-black text-gray-700">€{
+                                                (booking.rateType === 'RATE_CARD' 
+                                                  ? (booking.rateCard && booking.selectedRate ? (booking.rateCard as any)[booking.selectedRate] : 0)
+                                                  : parseNum(booking.customRate)).toLocaleString('de-DE', { minimumFractionDigits: 2 })
+                                              } {booking.rateType === 'CUSTOM_TOTAL' ? '(TOT)' : '(DAY)'}</span></div>
+                                              <div className="flex justify-between items-center"><span className="text-[7px] font-bold text-gray-400 uppercase">Travel</span><span className="text-[9px] font-black text-gray-700">€{(booking.crewMember?.rateCards?.[0]?.travelDayRate || 0).toLocaleString('de-DE', { minimumFractionDigits: 2 })}</span></div>
+                                              <div className="flex justify-between items-center"><span className="text-[7px] font-bold text-gray-400 uppercase">Mileage</span><span className="text-[9px] font-black text-gray-700">€{(() => {
+                                                const defaultMileageRate = booking.rateCard?.mileageRate || booking.crewMember?.rateCards?.[0]?.mileageRate || 0;
+                                                const appliedMileageRate = (booking.mileageExpenses !== null && booking.mileageExpenses !== undefined && booking.mileageExpenses !== '') 
+                                                  ? parseNum(booking.mileageExpenses) 
+                                                  : defaultMileageRate;
+                                                const mileageTotal = parseNum(booking.totalKm) * appliedMileageRate;
+                                                return mileageTotal.toLocaleString('de-DE', { minimumFractionDigits: 2 });
+                                              })()}</span></div>
+                                              <div className="flex justify-between items-center"><span className="text-[7px] font-bold text-gray-400 uppercase">Exp.</span><span className="text-[9px] font-black text-gray-700">€{(parseNum(booking.mealExpenses) + parseNum(booking.otherExpenses)).toLocaleString('de-DE', { minimumFractionDigits: 2 })}</span></div>
+                                            </div>
+                                            <div className="flex justify-between items-center px-2 pt-1 border-t border-amber-100/50">
+                                              <span className="text-[8px] font-black text-amber-900 uppercase">Estimated Total</span>
+                                              <span className="text-[10px] font-black text-amber-900">€{calculateBookingTotal(booking).toLocaleString('de-DE', { minimumFractionDigits: 2 })}</span>
+                                            </div>
+                                          </div>
+                                        )}
                                         
                                         <div className="mt-auto pt-4 border-t border-gray-50">
                                           <select 
-                                            className="w-full text-[9px] font-black uppercase tracking-widest bg-gray-50 border-none rounded-lg px-2 py-1.5 outline-none focus:ring-1 focus:ring-blue-500"
+                                            className="w-full text-[9px] font-black uppercase tracking-widest bg-gray-50 border-none rounded-lg px-2 py-1.5 outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
                                             value={booking.status}
-                                            onChange={(e) => handleUpdateBookingStatus(booking.id, e.target.value)}
+                                            onChange={(e) => handleUpdateBooking(booking.id, { status: e.target.value })}
                                           >
                                             {BOOKING_STATUS_OPTIONS.map(opt => (
                                               <option key={opt} value={opt}>{opt.replace(/_/g, ' ')}</option>
@@ -1436,8 +2039,7 @@ const ProjectDashboard: React.FC = () => {
                   <div className="flex-1 mr-4">
                     <h3 className="font-black text-gray-900 group-hover:text-blue-600 transition-colors duration-300 line-clamp-2 text-xl uppercase tracking-tighter leading-tight cursor-pointer" onClick={() => handleViewDetails(project.id)}>{project.name}</h3>
                     <div className="flex items-center gap-1.5 text-[10px] text-gray-400 mt-2 font-black uppercase tracking-widest"><MapPin size={12} className="text-red-400" /> {project.location || 'GLOBAL'}</div>
-                  </div>
-                  <div className="flex gap-2">
+                  </div>                  <div className="flex gap-2">
                     <button onClick={() => toggleArchiveProject(project)} title={project.archived ? "Restore" : "Archive"} className="p-2 text-gray-300 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all duration-300">{project.archived ? <RotateCcw size={20} /> : <Archive size={20} />}</button>
                   </div>
                 </div>

@@ -6,14 +6,28 @@ import {
   UserPlus, Mail, Phone, UserCheck, X, Search, Tag as TagIcon, 
   Trash2, Edit3, Save, FileText, Truck, IdCard, ChefHat, Shirt, 
   Plus, LayoutGrid, List as ListIcon, Filter, ArrowUpDown, Archive, RotateCcw,
-  Cake, Fingerprint, CreditCard, Home, Globe, Share2, MapPin, Check, Briefcase, Building2
+  Cake, Fingerprint, CreditCard, Home, Globe, Share2, MapPin, Check, Briefcase, Building2, Star, DollarSign
 } from 'lucide-react';
+import { useAuth } from '../auth/AuthProvider';
 
 interface CrewEmail { id?: number; label: string; email: string; }
 interface CrewPhone { id?: number; label: string; number: string; }
 interface CrewAddress { id?: number; label: string; street: string; city: string; postalCode: string; country: string; isHomebase: boolean; }
 interface CrewSocial { id?: number; platform: string; handle: string; url?: string; }
 interface CrewWebsite { id?: number; label: string; url: string; }
+
+interface RateCard {
+  id?: number;
+  title?: string;
+  rate8hr?: number;
+  rate10hr?: number;
+  rate12hr?: number;
+  travelDayRate?: number;
+  buyoutRate?: number;
+  mileageRate?: number;
+  validFrom?: string;
+  validUntil?: string;
+}
 
 interface CrewMember {
   id: number;
@@ -25,6 +39,7 @@ interface CrewMember {
   birthday?: string;
   type: 'INTERNAL' | 'FREELANCER' | 'PARTNER_STAFF';
   archived: boolean;
+  rating: number;
   emails: CrewEmail[];
   phones: CrewPhone[];
   addresses: CrewAddress[];
@@ -40,6 +55,7 @@ interface CrewMember {
   dietary?: string;
   clothingSize?: string;
   documents: any[];
+  rateCards: RateCard[];
   createdAt: string;
 }
 
@@ -75,9 +91,42 @@ const AutocompleteInput: React.FC<{
   );
 };
 
-type CrewTab = 'overview' | 'contact' | 'personnel' | 'professional' | 'corporate';
+type CrewTab = 'overview' | 'contact' | 'personnel' | 'professional' | 'corporate' | 'financials';
+
+const parseNum = (val: any) => typeof val === 'string' ? parseFloat(val.replace(',', '.')) || 0 : Number(val || 0);
+
+const EuropeanNumberInput: React.FC<{
+  value: any;
+  onChange: (val: string) => void;
+  placeholder?: string;
+  className?: string;
+}> = ({ value, onChange, placeholder, className }) => {
+  const [displayValue, setDisplayValue] = useState(String(value ?? '').replace('.', ','));
+
+  useEffect(() => {
+    setDisplayValue(String(value ?? '').replace('.', ','));
+  }, [value]);
+
+  return (
+    <input
+      type="text"
+      className={className}
+      placeholder={placeholder}
+      value={displayValue}
+      onChange={(e) => {
+        const val = e.target.value;
+        if (/^[0-9]*[.,]?[0-9]*$/.test(val) || val === '') {
+          setDisplayValue(val);
+          onChange(val);
+        }
+      }}
+    />
+  );
+};
 
 const CrewList: React.FC = () => {
+  const { user } = useAuth();
+  const hasSensitiveAccess = user?.roles?.some(r => ['Admin', 'Accountant', 'Producer'].includes(r));
   const [crew, setCrew] = useState<CrewMember[]>([]);
   const [globalCats, setGlobalCats] = useState<string[]>([]);
   const [globalSkills, setGlobalSkills] = useState<string[]>([]);
@@ -110,8 +159,9 @@ const CrewList: React.FC = () => {
     addresses: [{ label: 'Home', street: '', city: '', postalCode: '', country: 'Belgium', isHomebase: true }],
     socials: [{ platform: 'Instagram', handle: '' }],
     websites: [{ label: 'Portfolio', url: '' }],
-    note: '', categories: [] as string[], skills: [] as string[], companies: [] as number[],
-    passportNumber: '', idNumber: '', licensePlate: '', driversLicense: [] as string[], dietary: '', clothingSize: ''
+    note: '', categories: [] as string[], skills: [] as string[], companies: [] as number[], rating: 0,
+    passportNumber: '', idNumber: '', licensePlate: '', driversLicense: [] as string[], dietary: '', clothingSize: '',
+    rateCards: [] as RateCard[]
   };
 
   const [formData, setFormData] = useState(initialFormState);
@@ -147,14 +197,26 @@ const CrewList: React.FC = () => {
   const handleCreateMember = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await axios.post('http://localhost:3001/api/crew', {
+      const createData = {
         ...formData,
         emails: formData.emails.filter(e => e.email),
         phones: formData.phones.filter(p => p.number),
         addresses: formData.addresses.filter(a => a.street || a.city),
         socials: formData.socials.filter(s => s.handle),
-        websites: formData.websites.filter(w => w.url)
-      });
+        websites: formData.websites.filter(w => w.url),
+        rateCards: formData.rateCards.map(rc => ({
+          ...rc,
+          rate8hr: parseNum(rc.rate8hr),
+          rate10hr: parseNum(rc.rate10hr),
+          rate12hr: parseNum(rc.rate12hr),
+          travelDayRate: parseNum(rc.travelDayRate),
+          buyoutRate: parseNum(rc.buyoutRate),
+          mileageRate: parseNum(rc.mileageRate),
+          validFrom: rc.validFrom || null,
+          validUntil: rc.validUntil || null
+        }))
+      };
+      await axios.post('http://localhost:3001/api/crew', createData);
       setIsModalOpen(false);
       setFormData(initialFormState);
       fetchCrew();
@@ -165,15 +227,27 @@ const CrewList: React.FC = () => {
     e.preventDefault();
     if (!selectedMember) return;
     try {
-      await axios.put(`http://localhost:3001/api/crew/${selectedMember.id}`, {
+      const updateData = {
         ...formData,
         emails: formData.emails.filter(e => e.email),
         phones: formData.phones.filter(p => p.number),
         addresses: formData.addresses.filter(a => a.street || a.city),
         socials: formData.socials.filter(s => s.handle),
         websites: formData.websites.filter(w => w.url),
-        companies: formData.companies
-      });
+        companies: formData.companies,
+        rateCards: formData.rateCards.map(rc => ({
+          ...rc,
+          rate8hr: parseNum(rc.rate8hr),
+          rate10hr: parseNum(rc.rate10hr),
+          rate12hr: parseNum(rc.rate12hr),
+          travelDayRate: parseNum(rc.travelDayRate),
+          buyoutRate: parseNum(rc.buyoutRate),
+          mileageRate: parseNum(rc.mileageRate),
+          validFrom: rc.validFrom || null,
+          validUntil: rc.validUntil || null
+        }))
+      };
+      await axios.put(`http://localhost:3001/api/crew/${selectedMember.id}`, updateData);
       setIsEditMode(false);
       fetchCrew();
       const res = await axios.get('http://localhost:3001/api/crew');
@@ -194,7 +268,9 @@ const CrewList: React.FC = () => {
       websites: member.websites.length > 0 ? member.websites.map(w => ({ label: w.label, url: w.url })) : [{ label: 'Portfolio', url: '' }],
       note: member.note || '', categories: member.categories.map(c => c.name), skills: member.skills.map(s => s.name),
       companies: (member as any).companies?.map((c: any) => c.id) || [],
-      passportNumber: member.passportNumber || '', idNumber: member.idNumber || '', licensePlate: member.licensePlate || '', driversLicense: member.driversLicense || [], dietary: member.dietary || '', clothingSize: member.clothingSize || ''
+      rating: member.rating || 0,
+      passportNumber: member.passportNumber || '', idNumber: member.idNumber || '', licensePlate: member.licensePlate || '', driversLicense: member.driversLicense || [], dietary: member.dietary || '', clothingSize: member.clothingSize || '',
+      rateCards: member.rateCards || []
     });
     setIsDetailsOpen(true);
     setIsEditMode(false);
@@ -204,6 +280,26 @@ const CrewList: React.FC = () => {
   const addItem = (field: 'emails' | 'phones' | 'addresses' | 'socials' | 'websites') => {
     const templates: any = { emails: { label: 'Work', email: '' }, phones: { label: 'Mobile', number: '' }, addresses: { label: 'Office', street: '', city: '', postalCode: '', country: 'Belgium', isHomebase: false }, socials: { platform: 'LinkedIn', handle: '' }, websites: { label: 'Company', url: '' } };
     setFormData({ ...formData, [field]: [...(formData[field] as any), templates[field]] });
+  };
+
+  const addRateCard = () => {
+    const newRC: RateCard = {
+      title: '',
+      rate8hr: 0, rate10hr: 0, rate12hr: 0,
+      travelDayRate: 0, buyoutRate: 0, mileageRate: 0.5,
+      validFrom: '', validUntil: ''
+    };
+    setFormData({ ...formData, rateCards: [...formData.rateCards, newRC] });
+  };
+
+  const updateRateCard = (index: number, field: keyof RateCard, value: any) => {
+    const newRCs = [...formData.rateCards];
+    newRCs[index] = { ...newRCs[index], [field]: value };
+    setFormData({ ...formData, rateCards: newRCs });
+  };
+
+  const removeRateCard = (index: number) => {
+    setFormData({ ...formData, rateCards: formData.rateCards.filter((_, i) => i !== index) });
   };
 
   const updateItem = (field: string, index: number, subfield: string, value: any) => {
@@ -298,7 +394,14 @@ const CrewList: React.FC = () => {
             <div key={member.id} onClick={() => openDetails(member)} className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 hover:shadow-xl transition-all cursor-pointer group flex flex-col">
               <div className="flex justify-between items-start mb-4">
                 <div className="w-12 h-12 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600 font-bold text-lg">{member.firstName[0]}{member.lastName[0]}</div>
-                <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase ${member.type === 'INTERNAL' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>{member.type.replace('_', ' ')}</span>
+                <div className="flex flex-col items-end gap-1">
+                  <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase ${member.type === 'INTERNAL' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>{member.type.replace('_', ' ')}</span>
+                  <div className="flex gap-0.5">
+                    {[1, 2, 3, 4, 5].map(star => (
+                      <Star key={star} size={10} className={star <= (member.rating || 0) ? 'fill-amber-400 text-amber-400' : 'text-gray-200'} />
+                    ))}
+                  </div>
+                </div>
               </div>
               <h3 className="text-lg font-bold text-gray-900 mb-1 group-hover:text-blue-600 transition-colors line-clamp-1">{member.displayName || `${member.firstName} ${member.lastName}`}</h3>
               <div className="space-y-1 mb-4 text-[10px] text-gray-400 font-medium italic">{member.pronouns && <span>{member.pronouns}</span>}{member.addresses.find(a => a.isHomebase) && <div className="flex items-center gap-1"><MapPin size={10} className="text-red-300" /> {member.addresses.find(a => a.isHomebase)?.city}</div>}</div>
@@ -347,7 +450,14 @@ const CrewList: React.FC = () => {
               {paginatedCrew.map((member) => (
                 <tr key={member.id} onClick={() => openDetails(member)} className="hover:bg-blue-50/20 transition cursor-pointer">
                   <td className="px-6 py-4">
-                    <div className="font-bold text-gray-900">{member.displayName || `${member.firstName} ${member.lastName}`}</div>
+                    <div className="flex items-center gap-3">
+                      <div className="font-bold text-gray-900">{member.displayName || `${member.firstName} ${member.lastName}`}</div>
+                      <div className="flex gap-0.5">
+                        {[1, 2, 3, 4, 5].map(star => (
+                          <Star key={star} size={8} className={star <= (member.rating || 0) ? 'fill-amber-400 text-amber-400' : 'text-gray-200'} />
+                        ))}
+                      </div>
+                    </div>
                     <div className="text-[10px] text-gray-400 font-medium italic">{member.pronouns}</div>
                   </td>
                   <td className="px-6 py-4">
@@ -434,7 +544,10 @@ const CrewList: React.FC = () => {
                 { id: 'contact', label: 'Contact', icon: <Mail size={18} /> },
                 { id: 'personnel', label: 'Personnel', icon: <IdCard size={18} /> },
                 { id: 'professional', label: 'Professional', icon: <UserCheck size={18} /> },
-                { id: 'corporate', label: 'Corporate', icon: <Briefcase size={18} /> }
+                { id: 'corporate', label: 'Corporate', icon: <Briefcase size={18} /> },
+                ...(hasSensitiveAccess ? [
+                  { id: 'financials', label: 'Financials', icon: <DollarSign size={18} /> }
+                ] : [])
               ].map(tab => (
                 <button 
                   key={tab.id} 
@@ -457,15 +570,47 @@ const CrewList: React.FC = () => {
                         <div>
                           <label className="text-[9px] font-black text-gray-400 uppercase block mb-1">Contract Type</label>
                           {isEditMode ? (
-                            <select className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-sm font-bold uppercase" value={formData.type} onChange={e => setFormData({...formData, type: e.target.value as any})}><option value="INTERNAL">Internal</option><option value="FREELANCER">Freelancer</option><option value="PARTNER_STAFF">Partner Staff</option></select>
-                          ) : <span className="text-sm font-black text-blue-600 uppercase tracking-tight bg-blue-50 px-3 py-1 rounded-lg">{formData.type.replace('_', ' ')}</span>}
+                            <div className="space-y-4">
+                              <select className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-sm font-bold uppercase" value={formData.type} onChange={e => setFormData({...formData, type: e.target.value as any})}><option value="INTERNAL">Internal</option><option value="FREELANCER">Freelancer</option><option value="PARTNER_STAFF">Partner Staff</option></select>
+                              {hasSensitiveAccess && (
+                                <div>
+                                  <label className="text-[9px] font-black text-gray-400 uppercase block mb-2">Internal Rating</label>
+                                  <div className="flex gap-2">
+                                    {[1, 2, 3, 4, 5].map(star => (
+                                      <button 
+                                        key={star} 
+                                        type="button"
+                                        onClick={() => setFormData({...formData, rating: star})}
+                                        className="transition-transform hover:scale-110"
+                                      >
+                                        <Star size={24} className={star <= formData.rating ? 'fill-amber-400 text-amber-400' : 'text-gray-200'} />
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-4">
+                              <span className="text-sm font-black text-blue-600 uppercase tracking-tight bg-blue-50 px-3 py-1 rounded-lg">{formData.type.replace('_', ' ')}</span>
+                              {hasSensitiveAccess && (
+                                <div className="flex gap-1">
+                                  {[1, 2, 3, 4, 5].map(star => (
+                                    <Star key={star} size={16} className={star <= formData.rating ? 'fill-amber-400 text-amber-400' : 'text-gray-200'} />
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
-                        <div>
-                          <label className="text-[9px] font-black text-gray-400 uppercase block mb-1 mt-4">Internal Notes</label>
-                          {isEditMode ? (
-                            <textarea className="w-full bg-white border border-gray-200 rounded-2xl px-4 py-3 text-sm resize-none h-32" value={formData.note} onChange={e => setFormData({...formData, note: e.target.value})} placeholder="Production notes, internal feedback..." />
-                          ) : <p className="text-sm text-gray-600 leading-relaxed font-medium italic">{formData.note || 'No internal notes recorded.'}</p>}
-                        </div>
+                        {hasSensitiveAccess && (
+                          <div>
+                            <label className="text-[9px] font-black text-gray-400 uppercase block mb-1 mt-4">Internal Notes</label>
+                            {isEditMode ? (
+                              <textarea className="w-full bg-white border border-gray-200 rounded-2xl px-4 py-3 text-sm resize-none h-32" value={formData.note} onChange={e => setFormData({...formData, note: e.target.value})} placeholder="Production notes, internal feedback..." />
+                            ) : <p className="text-sm text-gray-600 leading-relaxed font-medium italic">{formData.note || 'No internal notes recorded.'}</p>}
+                          </div>
+                        )}
                       </div>
                     </div>
                     <div className="space-y-6">
@@ -617,51 +762,59 @@ const CrewList: React.FC = () => {
 
               {activeTab === 'personnel' && (
                 <div className="max-w-4xl space-y-12 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-                    <div className="space-y-8">
-                      <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2"><CreditCard size={12} /> Legal & Travel Identification</h4>
-                      <div className="space-y-6 bg-gray-50/50 p-8 rounded-[2.5rem] border border-gray-100 shadow-inner">
-                        <div className="grid grid-cols-2 gap-6">
-                          <div>
-                            <label className="text-[9px] font-black text-gray-400 uppercase block mb-1">National ID / Registry</label>
-                            {isEditMode ? <input className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs font-bold" value={formData.idNumber} onChange={e => setFormData({...formData, idNumber: e.target.value})} /> : <span className="text-sm font-bold text-gray-700">{formData.idNumber || '—'}</span>}
+                  {!hasSensitiveAccess ? (
+                    <div className="text-center py-20 bg-gray-50 rounded-[2.5rem] border border-dashed border-gray-200">
+                      <CreditCard size={48} className="mx-auto mb-4 text-gray-300" />
+                      <h3 className="text-lg font-black text-gray-400 uppercase tracking-widest">HR Records Restricted</h3>
+                      <p className="text-xs font-bold text-gray-400 uppercase mt-2">Insufficient permissions to view personal identification data.</p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
+                      <div className="space-y-8">
+                        <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2"><CreditCard size={12} /> Legal & Travel Identification</h4>
+                        <div className="space-y-6 bg-gray-50/50 p-8 rounded-[2.5rem] border border-gray-100 shadow-inner">
+                          <div className="grid grid-cols-2 gap-6">
+                            <div>
+                              <label className="text-[9px] font-black text-gray-400 uppercase block mb-1">National ID / Registry</label>
+                              {isEditMode ? <input className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs font-bold" value={formData.idNumber} onChange={e => setFormData({...formData, idNumber: e.target.value})} /> : <span className="text-sm font-bold text-gray-700">{formData.idNumber || '—'}</span>}
+                            </div>
+                            <div>
+                              <label className="text-[9px] font-black text-gray-400 uppercase block mb-1">Passport Number</label>
+                              {isEditMode ? <input className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs font-bold" value={formData.passportNumber} onChange={e => setFormData({...formData, passportNumber: e.target.value})} /> : <span className="text-sm font-bold text-gray-700">{formData.passportNumber || '—'}</span>}
+                            </div>
                           </div>
+                        </div>
+                      </div>
+                      <div className="space-y-8">
+                        <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2"><Truck size={12} /> Logistics & Vehicle</h4>
+                        <div className="space-y-6 bg-gray-50/50 p-8 rounded-[2.5rem] border border-gray-100 shadow-inner">
                           <div>
-                            <label className="text-[9px] font-black text-gray-400 uppercase block mb-1">Passport Number</label>
-                            {isEditMode ? <input className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs font-bold" value={formData.passportNumber} onChange={e => setFormData({...formData, passportNumber: e.target.value})} /> : <span className="text-sm font-bold text-gray-700">{formData.passportNumber || '—'}</span>}
+                            <label className="text-[9px] font-black text-gray-400 uppercase block mb-1">Vehicle License Plate</label>
+                            {isEditMode ? <input className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs font-bold" value={formData.licensePlate} onChange={e => setFormData({...formData, licensePlate: e.target.value})} /> : <span className="text-sm font-bold text-gray-700">{formData.licensePlate || '—'}</span>}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="space-y-8">
+                        <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2"><ChefHat size={12} /> Hospitality & Uniform</h4>
+                        <div className="space-y-6 bg-gray-50/50 p-8 rounded-[2.5rem] border border-gray-100 shadow-inner">
+                          <div className="grid grid-cols-2 gap-6">
+                            <div>
+                              <label className="text-[9px] font-black text-gray-400 uppercase block mb-1">Dietary Requirements</label>
+                              {isEditMode ? <input className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs font-bold" value={formData.dietary} onChange={e => setFormData({...formData, dietary: e.target.value})} /> : <span className="text-sm font-bold text-gray-700">{formData.dietary || '—'}</span>}
+                            </div>
+                            <div>
+                              <label className="text-[9px] font-black text-gray-400 uppercase block mb-1">Clothing Size</label>
+                              {isEditMode ? (
+                                <select className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2 text-xs font-bold uppercase" value={formData.clothingSize} onChange={e => setFormData({...formData, clothingSize: e.target.value})}>
+                                  <option value="">Select...</option>{['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'].map(s => <option key={s} value={s}>{s}</option>)}
+                                </select>
+                              ) : <span className="text-sm font-bold text-gray-700 uppercase tracking-widest bg-white px-2 py-1 rounded-lg shadow-sm border border-gray-100">{formData.clothingSize || '—'}</span>}
+                            </div>
                           </div>
                         </div>
                       </div>
                     </div>
-                    <div className="space-y-8">
-                      <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2"><Truck size={12} /> Logistics & Vehicle</h4>
-                      <div className="space-y-6 bg-gray-50/50 p-8 rounded-[2.5rem] border border-gray-100 shadow-inner">
-                        <div>
-                          <label className="text-[9px] font-black text-gray-400 uppercase block mb-1">Vehicle License Plate</label>
-                          {isEditMode ? <input className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs font-bold" value={formData.licensePlate} onChange={e => setFormData({...formData, licensePlate: e.target.value})} /> : <span className="text-sm font-bold text-gray-700">{formData.licensePlate || '—'}</span>}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="space-y-8">
-                      <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2"><ChefHat size={12} /> Hospitality & Uniform</h4>
-                      <div className="space-y-6 bg-gray-50/50 p-8 rounded-[2.5rem] border border-gray-100 shadow-inner">
-                        <div className="grid grid-cols-2 gap-6">
-                          <div>
-                            <label className="text-[9px] font-black text-gray-400 uppercase block mb-1">Dietary Requirements</label>
-                            {isEditMode ? <input className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs font-bold" value={formData.dietary} onChange={e => setFormData({...formData, dietary: e.target.value})} /> : <span className="text-sm font-bold text-gray-700">{formData.dietary || '—'}</span>}
-                          </div>
-                          <div>
-                            <label className="text-[9px] font-black text-gray-400 uppercase block mb-1">Clothing Size</label>
-                            {isEditMode ? (
-                              <select className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2 text-xs font-bold uppercase" value={formData.clothingSize} onChange={e => setFormData({...formData, clothingSize: e.target.value})}>
-                                <option value="">Select...</option>{['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'].map(s => <option key={s} value={s}>{s}</option>)}
-                              </select>
-                            ) : <span className="text-sm font-bold text-gray-700 uppercase tracking-widest bg-white px-2 py-1 rounded-lg shadow-sm border border-gray-100">{formData.clothingSize || '—'}</span>}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                  )}
                 </div>
               )}
 
@@ -782,6 +935,113 @@ const CrewList: React.FC = () => {
                           </div>
                         )}
                       </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'financials' && hasSensitiveAccess && (
+                <div className="max-w-4xl space-y-8 animate-in fade-in slide-in-from-bottom-2 duration-300">
+                  <div className="flex items-center justify-between bg-amber-50/50 p-8 rounded-[2rem] border border-amber-100/50 shadow-inner">
+                    <div className="flex items-center gap-4">
+                      <div className="p-3 bg-amber-500 text-white rounded-2xl shadow-lg"><DollarSign size={20} /></div>
+                      <div>
+                        <h4 className="font-black text-amber-900 uppercase tracking-widest text-sm">Financial Rate Cards</h4>
+                        <p className="text-[10px] text-amber-700/60 font-black uppercase tracking-widest mt-1">Standardized pricing and mileage costs.</p>
+                      </div>
+                    </div>
+                    {isEditMode && <button onClick={addRateCard} className="bg-amber-500 text-white px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-amber-600 transition shadow-lg shadow-amber-100 flex items-center gap-2"><Plus size={14} /> Add Rate Card</button>}
+                  </div>
+
+                  <div className="space-y-6">
+                    {formData.rateCards.length === 0 ? (
+                      <div className="py-20 text-center bg-gray-50 rounded-[2.5rem] border border-dashed border-gray-200">
+                        <DollarSign size={48} className="mx-auto mb-4 text-gray-200" />
+                        <h3 className="text-sm font-black text-gray-300 uppercase tracking-widest">No Rate Cards Defined</h3>
+                      </div>
+                    ) : (
+                      formData.rateCards.map((rc, i) => (
+                        <div key={i} className="bg-white border border-gray-100 rounded-[2rem] p-8 shadow-sm hover:shadow-md transition-all relative group/card">
+                          {isEditMode && <button onClick={() => removeRateCard(i)} className="absolute top-6 right-6 p-2 text-gray-300 hover:text-red-500 transition-colors"><Trash2 size={16} /></button>}
+                          
+                          <div className="mb-6">
+                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2">Rate Card Title</label>
+                            {isEditMode ? (
+                              <input 
+                                className="w-full max-w-md bg-gray-50 border border-gray-100 rounded-xl px-4 py-2 text-sm font-bold uppercase tracking-tight"
+                                placeholder="E.G. COMMERCIAL RATE 2026"
+                                value={rc.title || ''}
+                                onChange={e => updateRateCard(i, 'title', e.target.value)}
+                              />
+                            ) : (
+                              <div className="text-lg font-black text-gray-900 uppercase tracking-tight">{rc.title || 'Untitled Rate Card'}</div>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                            <div className="space-y-4">
+                              <h5 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2 border-b border-gray-50 pb-2">Daily Rates</h5>
+                              <div className="space-y-3">
+                                {[
+                                  { label: '8hr Rate', field: 'rate8hr' },
+                                  { label: '10hr Rate', field: 'rate10hr' },
+                                  { label: '12hr Rate', field: 'rate12hr' }
+                                ].map(row => (
+                                  <div key={row.field} className="flex justify-between items-center">
+                                    <label className="text-[10px] font-bold text-gray-500 uppercase">{row.label}</label>
+                                    {isEditMode ? (
+                                      <EuropeanNumberInput 
+                                        className="w-24 bg-gray-50 border border-gray-100 rounded-lg px-2 py-1 text-right text-xs font-bold" 
+                                        value={(rc as any)[row.field]} 
+                                        onChange={val => updateRateCard(i, row.field as any, val)} 
+                                      />
+                                    ) : <span className="text-sm font-black text-gray-900">€{((rc as any)[row.field] || 0).toLocaleString('de-DE', { minimumFractionDigits: 2 })}</span>}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+
+                            <div className="space-y-4">
+                              <h5 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2 border-b border-gray-50 pb-2">Additional Costs</h5>
+                              <div className="space-y-3">
+                                {[
+                                  { label: 'Travel Day', field: 'travelDayRate' },
+                                  { label: 'Buyout', field: 'buyoutRate' },
+                                  { label: 'Mileage / km', field: 'mileageRate' }
+                                ].map(row => (
+                                  <div key={row.field} className="flex justify-between items-center">
+                                    <label className="text-[10px] font-bold text-gray-500 uppercase">{row.label}</label>
+                                    {isEditMode ? (
+                                      <EuropeanNumberInput 
+                                        className="w-24 bg-gray-50 border border-gray-100 rounded-lg px-2 py-1 text-right text-xs font-bold" 
+                                        value={(rc as any)[row.field]} 
+                                        onChange={val => updateRateCard(i, row.field as any, val)} 
+                                      />
+                                    ) : <span className="text-sm font-black text-gray-900">€{((rc as any)[row.field] || 0).toLocaleString('de-DE', { minimumFractionDigits: 2 })}</span>}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+
+                            <div className="space-y-4">
+                              <h5 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2 border-b border-gray-50 pb-2">Validity Period</h5>
+                              <div className="space-y-3">
+                                {[
+                                  { label: 'Valid From', field: 'validFrom' },
+                                  { label: 'Valid Until', field: 'validUntil' }
+                                ].map(row => (
+                                  <div key={row.field} className="flex flex-col gap-1">
+                                    <label className="text-[9px] font-black text-gray-400 uppercase">{row.label}</label>
+                                    {isEditMode ? (
+                                      <input type="date" className="w-full bg-gray-50 border border-gray-100 rounded-lg px-3 py-1.5 text-xs font-bold" value={(rc as any)[row.field]?.split('T')[0] || ''} onChange={e => updateRateCard(i, row.field as any, e.target.value)} />
+                                    ) : <span className="text-xs font-bold text-gray-600">{(rc as any)[row.field] ? new Date((rc as any)[row.field]).toLocaleDateString() : 'INDÉFINI'}</span>}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ))
                     )}
                   </div>
                 </div>

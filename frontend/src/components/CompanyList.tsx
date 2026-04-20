@@ -3,8 +3,9 @@ import axios from 'axios';
 import { 
   Building2, Mail, Phone, Globe, X, Search, Plus, LayoutGrid, 
   List as ListIcon, Trash2, Edit3, Archive, RotateCcw, Save, 
-  MapPin, Share2, Users, Briefcase, Contact2, ShieldCheck, ArrowUpDown, FileText, Check
+  MapPin, Share2, Users, Briefcase, Contact2, ShieldCheck, ArrowUpDown, FileText, Check, Star
 } from 'lucide-react';
+import { useAuth } from '../auth/AuthProvider';
 
 interface CompanyContact {
   id?: number;
@@ -30,12 +31,44 @@ interface Company {
   taxId?: string;
   taxIdRegion: string;
   archived: boolean;
+  rating: number;
   contacts: CompanyContact[];
   crewMembers: { id: number; firstName: string; lastName: string; displayName?: string }[];
   createdAt: string;
 }
 
+const EuropeanNumberInput: React.FC<{
+  value: any;
+  onChange: (val: string) => void;
+  placeholder?: string;
+  className?: string;
+}> = ({ value, onChange, placeholder, className }) => {
+  const [displayValue, setDisplayValue] = useState(String(value ?? '').replace('.', ','));
+
+  useEffect(() => {
+    setDisplayValue(String(value ?? '').replace('.', ','));
+  }, [value]);
+
+  return (
+    <input
+      type="text"
+      className={className}
+      placeholder={placeholder}
+      value={displayValue}
+      onChange={(e) => {
+        const val = e.target.value;
+        if (/^[0-9]*[.,]?[0-9]*$/.test(val) || val === '') {
+          setDisplayValue(val);
+          onChange(val);
+        }
+      }}
+    />
+  );
+};
+
 const CompanyList: React.FC = () => {
+  const { user } = useAuth();
+  const hasSensitiveAccess = user?.roles?.some(r => ['Admin', 'Accountant', 'Producer'].includes(r));
   const [companies, setCompanies] = useState<Company[]>([]);
   const [allCrew, setAllCrew] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -57,7 +90,7 @@ const CompanyList: React.FC = () => {
     name: '', type: 'BOTH' as const,
     addressStreet: '', addressCity: '', addressZip: '', addressCountry: 'Belgium',
     phone: '', email: '', website: '', instagram: '', linkedin: '',
-    taxId: '', taxIdRegion: 'EU', notes: '',
+    taxId: '', taxIdRegion: 'EU', notes: '', rating: 0,
     contacts: [{ name: '', role: '', email: '', phone: '' }],
     crewMembers: [] as number[]
   };
@@ -122,7 +155,8 @@ const CompanyList: React.FC = () => {
       phone: company.phone || '', email: company.email || '', website: company.website || '',
       instagram: company.instagram || '', linkedin: company.linkedin || '',
       taxId: company.taxId || '', taxIdRegion: company.taxIdRegion || 'EU',
-      notes: company.notes || '',
+      notes: (company as any).notes || '',
+      rating: company.rating || 0,
       contacts: company.contacts.length > 0 ? company.contacts.map(c => ({ name: c.name, role: c.role || '', email: c.email || '', phone: c.phone || '' })) : [{ name: '', role: '', email: '', phone: '' }],
       crewMembers: company.crewMembers.map(m => m.id)
     });
@@ -220,7 +254,16 @@ const CompanyList: React.FC = () => {
             <div key={company.id} onClick={() => openDetails(company)} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-xl transition-all cursor-pointer group flex flex-col">
               <div className="flex justify-between items-start mb-4">
                 <div className="w-12 h-12 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600 font-bold text-lg"><Building2 size={24} /></div>
-                <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase ${company.type === 'CLIENT' ? 'bg-green-100 text-green-700' : company.type === 'SUPPLIER' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}`}>{company.type}</span>
+                <div className="flex flex-col items-end gap-1">
+                  <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase ${company.type === 'CLIENT' ? 'bg-green-100 text-green-700' : company.type === 'SUPPLIER' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}`}>{company.type}</span>
+                  {hasSensitiveAccess && (
+                    <div className="flex gap-0.5">
+                      {[1, 2, 3, 4, 5].map(star => (
+                        <Star key={star} size={10} className={star <= (company.rating || 0) ? 'fill-amber-400 text-amber-400' : 'text-gray-200'} />
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
               <h3 className="text-lg font-bold text-gray-900 mb-1 group-hover:text-blue-600 transition-colors line-clamp-1">{company.name}</h3>
               <div className="flex items-center gap-1.5 text-[10px] text-gray-400 font-bold uppercase tracking-widest mb-4">
@@ -258,7 +301,18 @@ const CompanyList: React.FC = () => {
             <tbody className="divide-y divide-gray-50">
               {paginatedCompanies.map((company) => (
                 <tr key={company.id} onClick={() => openDetails(company)} className="hover:bg-blue-50/20 transition cursor-pointer">
-                  <td className="px-6 py-4 font-bold text-gray-800">{company.name}</td>
+                  <td className="px-6 py-4">
+                    <div className="flex items-center gap-3">
+                      <div className="font-bold text-gray-800">{company.name}</div>
+                      {hasSensitiveAccess && (
+                        <div className="flex gap-0.5">
+                          {[1, 2, 3, 4, 5].map(star => (
+                            <Star key={star} size={8} className={star <= (company.rating || 0) ? 'fill-amber-400 text-amber-400' : 'text-gray-200'} />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </td>
                   <td className="px-6 py-4">
                     <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase ${company.type === 'CLIENT' ? 'bg-green-100 text-green-700' : company.type === 'SUPPLIER' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}`}>{company.type}</span>
                   </td>
@@ -296,9 +350,34 @@ const CompanyList: React.FC = () => {
                   )}
                   <div className="flex items-center gap-3 mt-1">
                     {isEditMode ? (
-                      <select className="text-[10px] font-black uppercase bg-gray-100 px-2 py-1 rounded" value={formData.type} onChange={e => setFormData({...formData, type: e.target.value as any})}><option value="CLIENT">Client</option><option value="SUPPLIER">Supplier</option><option value="BOTH">Both (Partner)</option></select>
+                      <div className="flex items-center gap-6">
+                        <select className="text-[10px] font-black uppercase bg-gray-100 px-2 py-1 rounded" value={formData.type} onChange={e => setFormData({...formData, type: e.target.value as any})}><option value="CLIENT">Client</option><option value="SUPPLIER">Supplier</option><option value="BOTH">Both (Partner)</option></select>
+                        {hasSensitiveAccess && (
+                          <div className="flex gap-1">
+                            {[1, 2, 3, 4, 5].map(star => (
+                              <button 
+                                key={star} 
+                                type="button"
+                                onClick={() => setFormData({...formData, rating: star})}
+                                className="transition-transform hover:scale-110"
+                              >
+                                <Star size={18} className={star <= formData.rating ? 'fill-amber-400 text-amber-400' : 'text-gray-200'} />
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     ) : (
-                      <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase ${selectedCompany.type === 'CLIENT' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>{selectedCompany.type}</span>
+                      <div className="flex items-center gap-4">
+                        <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase ${selectedCompany.type === 'CLIENT' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>{selectedCompany.type}</span>
+                        {hasSensitiveAccess && (
+                          <div className="flex gap-0.5">
+                            {[1, 2, 3, 4, 5].map(star => (
+                              <Star key={star} size={14} className={star <= (selectedCompany.rating || 0) ? 'fill-amber-400 text-amber-400' : 'text-gray-200'} />
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -354,21 +433,22 @@ const CompanyList: React.FC = () => {
                   </div>
 
                   {/* Notes Section */}
-                  <div className="space-y-4">
-                    <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] flex items-center gap-2"><FileText size={12} /> Corporate Notes & Intelligence</h4>
-                    {isEditMode ? (
-                      <textarea 
-                        className="w-full border border-gray-100 bg-gray-50 rounded-[2rem] p-6 text-sm resize-none outline-none focus:ring-2 focus:ring-blue-500 transition shadow-inner font-medium leading-relaxed" 
-                        rows={6} placeholder="Enter detailed company notes, performance history, or special agreements..."
-                        value={formData.notes} onChange={e => setFormData({...formData, notes: e.target.value})}
-                      />
-                    ) : (
-                      <div className="bg-gray-50/50 p-8 rounded-[2rem] border border-gray-100 text-sm text-gray-600 leading-relaxed whitespace-pre-wrap font-medium shadow-inner italic">
-                        {selectedCompany.notes || 'No internal notes recorded for this entity.'}
-                      </div>
-                    )}
-                  </div>
-
+                  {hasSensitiveAccess && (
+                    <div className="space-y-4">
+                      <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] flex items-center gap-2"><FileText size={12} /> Corporate Notes & Intelligence</h4>
+                      {isEditMode ? (
+                        <textarea
+                          className="w-full border border-gray-100 bg-gray-50 rounded-[2rem] p-6 text-sm resize-none outline-none focus:ring-2 focus:ring-blue-500 transition shadow-inner font-medium leading-relaxed"
+                          rows={6} placeholder="Enter detailed company notes, performance history, or special agreements..."
+                          value={formData.notes} onChange={e => setFormData({...formData, notes: e.target.value})}
+                        />
+                      ) : (
+                        <div className="bg-gray-50/50 p-8 rounded-[2rem] border border-gray-100 text-sm text-gray-600 leading-relaxed whitespace-pre-wrap font-medium shadow-inner italic">
+                          {selectedCompany.notes || 'No internal notes recorded for this entity.'}
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {/* Crew Grouping Section */}
                   <div className="space-y-4">
                     <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] flex items-center gap-2"><Users size={12} /> Linked Crew Members (Grouping)</h4>

@@ -1,6 +1,6 @@
 # Database Schema Reference
 
-*Last Updated: 2026-04-19 (Session 3)*
+*Last Updated: 2026-04-20 (Session Summary)*
 
 This document provides a detailed overview of the PostgreSQL database schema managed by Prisma.
 
@@ -8,24 +8,30 @@ This document provides a detailed overview of the PostgreSQL database schema man
 
 ### `CrewType`
 Defines the employment relationship of a crew member.
-- `INTERNAL` (Renamed from EMPLOYEE)
-- `FREELANCER`
-- `PARTNER_STAFF`
+- `INTERNAL`: Full-time or fixed-contract internal staff.
+- `FREELANCER`: External independent contractors.
+- `PARTNER_STAFF`: Personnel from partner production companies.
 
 ### `BookingStatus`
 7-stage recruitment workflow:
-- `PROPOSED`
-- `AVAILABILITY_REQUESTED`
-- `PENCILED`
-- `CONFIRMED`
-- `DECLINED`
-- `CANCELLED_BY_CREW`
-- `CANCELLED_BY_PRODUCER`
+- `PROPOSED`: Internal candidate suggestion.
+- `AVAILABILITY_REQUESTED`: Outreach sent to crew member.
+- `PENCILED`: Soft-booking (first option).
+- `CONFIRMED`: Contractually/verbally locked.
+- `DECLINED`: Candidate unavailable.
+- `CANCELLED_BY_CREW`: Withdrawal after interest.
+- `CANCELLED_BY_PRODUCER`: Role removed or candidate swapped.
 
 ### `CompanyType`
-- `CLIENT`
-- `SUPPLIER`
-- `BOTH`
+- `CLIENT`: Entity paying for production.
+- `SUPPLIER`: Vendor providing equipment/services.
+- `BOTH`: Partner entities.
+
+### `RateType`
+Financial configuration for a booking:
+- `RATE_CARD`: Use a standardized price from a linked rate card.
+- `CUSTOM_DAY`: Manually specified rate per day.
+- `CUSTOM_TOTAL`: Flat fee for the entire booking period.
 
 ---
 
@@ -36,17 +42,34 @@ Defines the employment relationship of a crew member.
 #### `CrewMember`
 The central profile for all personnel.
 - `id`: Unique identifier (Int, PK).
-- `displayName`: Custom formatted name.
+- `firstName`, `middleName`, `lastName`: Legal name components.
+- `displayName`: Custom formatted name (defaults to First + Last).
+- `pronouns`: Gender identity markers.
+- `birthday`: PII for travel/legal booking.
 - `type`: `CrewType` enum.
 - `archived`: Soft-delete flag.
-- **Logistical Specs**: `passportNumber`, `idNumber`, `licensePlate`, `driversLicense` (String[]), `dietary`, `clothingSize`.
-- **Relations**: Linked to emails, phones, addresses, socials, websites, categories, skills, documents (internal), and companies.
+- `rating`: Internal performance rating (0-5 stars).
+- **Logistical Specs**: 
+    - `passportNumber`, `idNumber`: Travel and legal identification.
+    - `licensePlate`: Access control for production sites.
+    - `driversLicense`: Array of categories (B, BE, C, etc.).
+    - `dietary`: Allergies and preferences.
+    - `clothingSize`: Uniform sizing (S, M, L, etc.).
+- **Relations**: Linked to emails, phones, addresses, socials, websites, categories, skills, documents (internal), companies, and **RateCards**.
+
+#### `RateCard` (Financials)
+Standardized pricing sets for crew members.
+- `title`: Name of the card (e.g. "Commercial 2026").
+- `rate8hr`, `rate10hr`, `rate12hr`: Daily base rates.
+- `travelDayRate`, `buyoutRate`: Special fees.
+- `mileageRate`: Reimbursable cost per kilometer (Default rate).
+- `validFrom`, `validUntil`: Validity window.
 
 #### `CrewEmail`, `CrewPhone`, `CrewAddress`, `CrewSocial`, `CrewWebsite`
-Labeled contact methods and online presence links.
+Labeled contact methods (`label`: Work, Home, Mobile, etc.) and online presence links.
 
 #### `Category`, `Skill`
-Global taxonomies using many-to-many relationships. Managed in the **Lists** module.
+Global taxonomies managed in the **Lists** module. `Skill` names are auto-upserted from `Position` roles.
 
 ---
 
@@ -56,13 +79,18 @@ Global taxonomies using many-to-many relationships. Managed in the **Lists** mod
 Database of business partners.
 - `name`: Business entity name.
 - `type`: `CompanyType` (Client/Supplier/Both).
+- `rating`: Performance rating (0-5 stars).
+- `addressStreet`, `addressCity`, `addressZip`, `addressCountry`: HQ Location.
+- `phone`, `email`, `website`: Corporate contact.
+- `instagram`, `linkedin`: Social presence.
 - `taxId`: International tax identifier.
 - `taxIdRegion`: (EU, US, TH, BR).
 - `notes`: Internal corporate intelligence.
-- **Relations**: Many-to-many link to `CrewMember` (for grouping talent by representation/employer).
+- **Relations**: Many-to-many link to `CrewMember` (representation/employment grouping).
 
 #### `CompanyContact`
 Specific administrative contacts (e.g., Billing, Management).
+- `name`, `role`, `email`, `phone`.
 
 ---
 
@@ -70,7 +98,10 @@ Specific administrative contacts (e.g., Billing, Management).
 
 #### `Project`
 Main production entity.
-- `name`, `description`, `status`, `location`.
+- `name`: Unique production title.
+- `description`: Scope of work.
+- `status`: (Lead, In Progress, Completed, etc.).
+- `location`: Primary shoot location.
 - `startDate`, `endDate`: Operational window.
 - `tags`: Categorization tags.
 - **Relations**: Linked to positions, dates (phases), needs, links, exports, and debriefs.
@@ -78,8 +109,8 @@ Main production entity.
 #### `ProjectLink`
 External resource tracking.
 - `url`: Destination link.
-- `title`: Page title (auto-fetched if null).
-- `sticky`: Pinned status.
+- `title`: Page title (auto-fetched from metadata if null).
+- `sticky`: Boolean flag to pin to top.
 
 #### `ProjectExport`
 Versioned snapshots of project requirements.
@@ -90,24 +121,32 @@ Versioned snapshots of project requirements.
 #### `Position` (Job Roles)
 - `role`: Skill-mapped role name.
 - `quantity`: Number of people needed for this role.
-- `startDate`, `endDate`: Role-specific engagement window.
+- `startDate`, `endDate`: Role-specific engagement window (may differ from project).
 
-#### `Booking` (Allocation)
+#### `Booking` (Allocation & Budgeting)
 - `status`: `BookingStatus` enum.
 - `startDate`, `endDate`: Actual confirmed booking window.
+- **Financials**:
+    - `rateType`: `RateType` enum.
+    - `rateCardId`: Link to applied `RateCard`.
+    - `selectedRate`: Label of the specific rate used (e.g., "rate10hr").
+    - `customRate`: Manual fee override.
+    - `totalKm`: Distance traveled.
+    - `mileageExpenses`: Overridden rate per KM (defaults to rate card value).
+    - `mealExpenses`, `otherExpenses`: Additional daily/period costs.
 - **Relations**: Links one `CrewMember` to one `Position`.
 
 #### `ProjectNeed` (Logistics)
 - `name`: Item needed (e.g., "Truck").
-- `quantity`: Amount required (default 1).
-- `category`: Primary grouping.
+- `quantity`: Amount required.
+- `category`: Primary grouping (e.g., "Transport").
 - `subCategory`: Finer categorization.
-- `fromDate`, `untilDate`: Requirement window.
+- `fromDate`, `untilDate`: Specific window the item is needed.
 
 #### `ProjectDebrief` (Intelligence)
 - `content`: Observation text.
 - `category`: (general, technical, production, others).
-- `sentiment`: (positive, negative, improvement, thanks, neutral).
+- `sentiment`: (positive, negative, improvement, neutral).
 - `resolved`, `important`: Operational status flags.
 
 ---
@@ -115,10 +154,10 @@ Versioned snapshots of project requirements.
 ### 4. System & Files
 
 #### Documents (Project)
-Project documents are **not** stored in the local database. They are fetched in real-time from Nextcloud.
+Project documents are **not** stored in the local database. They are fetched in real-time from Nextcloud via WebDAV.
 
 #### `CrewDocument`
 Storage links for personnel-specific files (e.g., IDs, contracts).
 
 #### `SystemSetting`
-Global key-value pairs (e.g., `NEXTCLOUD_URL`).
+Global key-value pairs (e.g., `NEXTCLOUD_URL`, `OIDC_ISSUER`).

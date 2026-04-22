@@ -71,6 +71,7 @@ model Company {
   
   contacts       CompanyContact[]
   crewMembers    CrewMember[]     @relation("CrewCompanies")
+  projects       Project[]
   
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
@@ -177,6 +178,54 @@ model Project {
   debriefs     ProjectDebrief[]
   links        ProjectLink[]
   exports      ProjectExport[]
+  budgetLines  ProjectBudgetLine[]
+  expenses     ProjectExpense[]
+  clientId     Int?
+  client       Company?       @relation(fields: [clientId], references: [id])
+  salesBudget  Float?
+  invoices     Invoice[]
+}
+
+model Invoice {
+  id          Int      @id @default(autoincrement())
+  projectId   Int
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  amount      Float
+  status      String   @default("IN_PROGRESS") // "IN_PROGRESS", "READY", "SENT", "PAID", "HOLD"
+  poNumber    String?
+  description String?
+  date        DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model ProjectBudgetLine {
+  id            Int              @id @default(autoincrement())
+  category      String           @default("General")
+  name          String
+  estimatedCost Float?           // Only for Admin/Accountant
+  workCost      Float?           // For Producers
+  isHidden      Boolean          @default(false)
+  projectId     Int
+  project       Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  expenses      ProjectExpense[]
+  positions     Position[]
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+}
+
+model ProjectExpense {
+  id           Int                @id @default(autoincrement())
+  vendor       String
+  description  String?
+  amount       Float
+  date         DateTime           @default(now())
+  budgetLineId Int?
+  budgetLine   ProjectBudgetLine? @relation(fields: [budgetLineId], references: [id], onDelete: SetNull)
+  projectId    Int
+  project      Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
 }
 
 model ProjectExport {
@@ -240,14 +289,16 @@ model ProjectDate {
 }
 
 model Position {
-  id        Int       @id @default(autoincrement())
-  role      String
-  quantity  Int       @default(1)
-  startDate DateTime?
-  endDate   DateTime?
-  projectId Int
-  bookings  Booking[]
-  project   Project   @relation(fields: [projectId], references: [id])
+  id           Int                @id @default(autoincrement())
+  role         String
+  quantity     Int                @default(1)
+  startDate    DateTime?
+  endDate      DateTime?
+  projectId    Int
+  budgetLineId Int?
+  budgetLine   ProjectBudgetLine? @relation(fields: [budgetLineId], references: [id], onDelete: SetNull)
+  bookings     Booking[]
+  project      Project            @relation(fields: [projectId], references: [id])
 }
 
 model Booking {

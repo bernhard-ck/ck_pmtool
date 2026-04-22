@@ -22,6 +22,7 @@ import { useAuth } from '../auth/AuthProvider';
 
 interface RateCard {
   id?: number;
+  title?: string;
   rate8hr?: number;
   rate10hr?: number;
   rate12hr?: number;
@@ -49,10 +50,12 @@ interface Booking {
   rateType?: 'RATE_CARD' | 'CUSTOM_DAY' | 'CUSTOM_TOTAL';
   rateCardId?: number;
   rateCard?: RateCard;
-  customRate?: number;
-  mileageExpenses?: number;
-  mealExpenses?: number;
-  otherExpenses?: number;
+  selectedRate?: string;
+  customRate?: number | string;
+  totalKm?: number | string;
+  mileageExpenses?: number | string | null;
+  mealExpenses?: number | string;
+  otherExpenses?: number | string;
 }
 
 interface Position {
@@ -83,9 +86,9 @@ interface CrewMember {
 }
 
 const getProjectMetrics = (project: Project) => {
-  const totalPositions = project.positions.reduce((acc, pos) => acc + (pos.quantity || 1), 0);
-  const confirmedBookings = project.positions.reduce((acc, pos) => {
-    return acc + pos.bookings.filter(b => b.status === 'CONFIRMED').length;
+  const totalPositions = (project.positions || []).reduce((acc, pos) => acc + (pos.quantity || 1), 0);
+  const confirmedBookings = (project.positions || []).reduce((acc, pos) => {
+    return acc + (pos.bookings || []).filter(b => b.status === 'CONFIRMED').length;
   }, 0);
   const openPositions = Math.max(0, totalPositions - confirmedBookings);
   const fillPercentage = totalPositions > 0 ? Math.round((confirmedBookings / totalPositions) * 100) : 0;
@@ -159,6 +162,7 @@ const SearchableCrewDropdown: React.FC<{
 }> = ({ allCrew, role, onSelect, hasSensitiveAccess }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [isOpen, setIsOpen] = useState(false);
+  const [openUpwards, setOpenUpwards] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const filteredCrew = allCrew
@@ -185,11 +189,20 @@ const SearchableCrewDropdown: React.FC<{
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const toggleDropdown = () => {
+    if (!isOpen && dropdownRef.current) {
+      const rect = dropdownRef.current.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      setOpenUpwards(spaceBelow < 300);
+    }
+    setIsOpen(!isOpen);
+  };
+
   return (
     <div className="relative" ref={dropdownRef}>
       <div 
         className="flex items-center gap-2 border border-gray-200 rounded-xl px-4 py-3 bg-white w-full cursor-pointer hover:border-blue-400 transition-all shadow-sm"
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={toggleDropdown}
       >
         <Search size={14} className="text-gray-400" />
         <span className="text-xs font-bold text-gray-400 uppercase tracking-widest truncate">
@@ -198,7 +211,7 @@ const SearchableCrewDropdown: React.FC<{
       </div>
 
       {isOpen && (
-        <div className="absolute z-50 left-0 right-0 mt-2 bg-white border border-gray-100 rounded-[1.5rem] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+        <div className={`absolute z-50 left-0 right-0 bg-white border border-gray-100 rounded-[1.5rem] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 ${openUpwards ? 'bottom-full mb-2' : 'top-full mt-2'}`}>
           <div className="p-3 border-b border-gray-50 bg-gray-50/50">
             <input 
               autoFocus
@@ -259,7 +272,7 @@ const SearchableCrewDropdown: React.FC<{
 
 const BookingOverview: React.FC = () => {
   const { user } = useAuth();
-  const hasSensitiveAccess = user?.roles?.some(r => ['Admin', 'Accountant', 'Producer'].includes(r));
+  const hasSensitiveAccess = user?.roles?.some(r => ['Admin', 'Accountant', 'Producer', 'External Producer'].includes(r));
   const [projects, setProjects] = useState<Project[]>([]);
   const [allCrew, setAllCrew] = useState<CrewMember[]>([]);
   const [globalSkills, setGlobalSkills] = useState<string[]>([]);
@@ -468,8 +481,8 @@ const BookingOverview: React.FC = () => {
           {/* Project Metrics Header */}
           {(() => {
             const { openPositions, fillPercentage, totalPositions, confirmedBookings } = getProjectMetrics(selectedProject);
-            const projectTotal = selectedProject.positions.reduce((acc, pos) => {
-              return acc + pos.bookings.reduce((bAcc, b) => bAcc + calculateBookingTotal(b), 0);
+            const projectTotal = (selectedProject.positions || []).reduce((acc, pos) => {
+              return acc + (pos.bookings || []).reduce((bAcc, b) => bAcc + calculateBookingTotal(b), 0);
             }, 0);
             
             return (
@@ -593,15 +606,15 @@ const BookingOverview: React.FC = () => {
             )}
 
             <div className="divide-y divide-gray-100">
-              {selectedProject.positions.length === 0 ? (
+              {(selectedProject.positions || []).length === 0 ? (
                 <div className="p-32 text-center text-gray-300 font-black uppercase tracking-[0.3em] text-xs bg-gray-50/30 rounded-[3rem]">
                   No positions added to this project yet.
                 </div>
               ) : (
-                selectedProject.positions.map((pos) => {
-                  const confirmedCount = pos.bookings.filter(b => b.status === 'CONFIRMED').length;
+                (selectedProject.positions || []).map((pos) => {
+                  const confirmedCount = (pos.bookings || []).filter(b => b.status === 'CONFIRMED').length;
                   const fillRate = Math.round((confirmedCount / (pos.quantity || 1)) * 100);
-                  const positionTotal = pos.bookings.reduce((acc, b) => acc + calculateBookingTotal(b), 0);
+                  const positionTotal = (pos.bookings || []).reduce((acc, b) => acc + calculateBookingTotal(b), 0);
                   const isEditingPosition = editingPositionId === pos.id;
 
                   if (isEditingPosition) {
@@ -709,14 +722,14 @@ const BookingOverview: React.FC = () => {
                           </div>
                           
                           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                            {pos.bookings.length === 0 ? (
+                            {(pos.bookings || []).length === 0 ? (
                               <div className="col-span-full py-8 text-center border-2 border-dashed border-gray-100 rounded-3xl">
                                 <div className="text-[10px] font-black text-gray-300 uppercase tracking-widest flex items-center justify-center gap-2">
                                   <Clock size={14} /> Unallocated Position
                                 </div>
                               </div>
                             ) : (
-                              pos.bookings.map((booking) => {
+                              (pos.bookings || []).map((booking) => {
                                 const getStatusStyles = (status: string) => {
                                   switch(status) {
                                     case 'CONFIRMED': return 'bg-green-500';
@@ -931,7 +944,7 @@ const BookingOverview: React.FC = () => {
                                           </div>
                                           <div className="flex items-center gap-2">
                                             <div className="text-[8px] text-gray-400 font-black uppercase tracking-widest mt-0.5">{booking.status.replace(/_/g, ' ')}</div>
-                                            {hasSensitiveAccess && booking.crewMember?.rating && (
+                                            {hasSensitiveAccess && typeof booking.crewMember?.rating === 'number' && (
                                               <div className="flex gap-0.5">
                                                 {[1, 2, 3, 4, 5].map(star => (
                                                   <Star key={star} size={8} className={star <= (booking.crewMember?.rating || 0) ? 'fill-amber-400 text-amber-400' : 'text-gray-200'} />
@@ -939,6 +952,7 @@ const BookingOverview: React.FC = () => {
                                               </div>
                                             )}
                                           </div>
+
                                         </div>
                                       </div>
                                       <div className="flex items-center gap-1 opacity-0 group-hover/booking:opacity-100 transition-opacity">
@@ -983,7 +997,7 @@ const BookingOverview: React.FC = () => {
                                       </div>
                                     )}
 
-                                    {hasSensitiveAccess && booking.crewMember?.rateCards && booking.crewMember.rateCards.length > 0 && (
+                                    {hasSensitiveAccess && (booking.rateType === 'CUSTOM_DAY' || booking.rateType === 'CUSTOM_TOTAL' || (booking.crewMember?.rateCards && booking.crewMember.rateCards.length > 0)) && (
                                       <div className="mb-4 space-y-2 border-t border-amber-50 pt-3">
                                         <div className="text-[8px] font-black text-amber-600 uppercase tracking-widest flex items-center justify-between">
                                           <div className="flex items-center gap-1"><DollarSign size={10} /> {booking.rateType === 'RATE_CARD' ? 'Active Rate Card' : 'Custom Pricing'}</div>
@@ -1043,7 +1057,7 @@ const BookingOverview: React.FC = () => {
                             allCrew={allCrew} 
                             role={pos.role} 
                             onSelect={(crewMemberId) => handleAllocateCrew(pos.id, crewMemberId)} 
-                            hasSensitiveAccess={hasSensitiveAccess}
+                            hasSensitiveAccess={!!hasSensitiveAccess}
                           />
                           <div className="mt-2 text-[8px] font-black text-gray-400 uppercase tracking-tighter text-right">
                             Skill filtered: "{pos.role}"

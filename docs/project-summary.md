@@ -1,64 +1,58 @@
 # CK Productions - Project Genesis & Technical Summary
 
 ## 1. Project Overview
-**CK Productions ERP** is a full-stack application designed to modernize production management. It integrates crew database management, project tracking, production logistics (Needs), financial budgeting, and automated file storage (Nextcloud).
+**CK Productions ERP** is a full-stack application designed to modernize production management. It integrates crew database management, project tracking, production logistics (Needs), financial budgeting, sales/invoicing pipeline, and automated file storage (Nextcloud).
 
 ## 2. Evolution & Milestones
 
-### Phase 1: Foundation (April 17, 2026)
-- **Tech Stack**: React (Vite) + Tailwind CSS, Node.js + Express, PostgreSQL 17 + Prisma 7.
-- **Infrastructure**: Initial schema and Dockerized environment.
+### Phase 1-5 (Initial Development)
+- **Foundation**: React/Tailwind frontend, Node/Express backend, PostgreSQL/Prisma database.
+- **Crew Database**: Advanced profiling, contact management, and searchable allocation.
+- **Logistics**: Production "Needs" tracking, Nextcloud integration for project files.
+- **Auth**: Keycloak OIDC integration with role-based access control.
 
-### Phase 2: Advanced Crew Database (April 17-18, 2026)
-- **Profiling**: Detailed crew specs, homebase tracking, and internationalized phone validation.
+### Phase 6: Financials & Secure RBAC (April 20, 2026)
+- **Financial Architecture**: Introduced **Rate Cards** for crew members (multiple named cards).
+- **Smart Budgeting**: Automated booking calculations based on distance, daily rates, and expenses.
+- **Server-Side Masking**: Tiered data visibility ensuring sensitive financial data is never exposed to unauthorized roles.
 
-### Phase 3: Project Management & Nextcloud (April 18, 2026)
-- **Integrated Storage**: Automated Nextcloud logic via WebDAV.
-- **Modular UI**: Tabbed project details (Crewing, Documents, Needs, Assets).
-
-### Phase 4: Production Requirements (Needs) (April 18, 2026)
-- **Logistics**: Categorized requirements and smart date shifting.
-
-### Phase 5: Auth, Exports & Advanced Crewing (April 19, 2026)
-- **Identity**: Keycloak OIDC integration with role-based navigation.
-- **Reporting**: Professional PDF/CSV exports with versioning.
-- **External Resources**: "Links" tab with smart title fetching and media embeds.
-
-### Phase 6: Financials & Secure RBAC (April 20, 2026 - Current)
-- **Financial Architecture**: Introduced **Rate Cards** for crew members (multiple named cards with 8h/10h/12h/travel/mileage rates).
-- **Smart Budgeting**: Automated booking calculations based on distance (KM), daily rates, and manually added expenses (Meals, Other).
-- **Data Protection**: Implemented **Server-Side Masking** to secure HR and financial records. Only Admin, Accountant, and Producer roles can access pricing and personal identifiers.
-- **Localization**: Developed `EuropeanNumberInput` to support natural data entry using commas for decimals across all financial fields.
-- **Scalability**: Overhauled crew allocation with a searchable, result-limited dropdown to handle large databases efficiently.
+### Phase 7: Sales, Invoicing & Multi-Tiered Budgeting (April 22, 2026 - Current)
+- **Dual-Layer Budgeting**: Implemented separate **Internal Estimates** (Admin only) vs. **Working Budgets** (Producers).
+- **Expense Tracking**: New module for recording actual non-personnel costs (equipment rentals, etc.) attached to specific budget lines.
+- **Commercial Integration**: Added Client (Company) linking and independent **Sales Budgets** at the project level.
+- **Sales Module**: Created a dedicated **Sales & Invoicing** page for tracking accounts receivable.
+    - Support for multiple **Purchase Orders (POs)** per project at the invoice level.
+    - Tracking for **Partial Invoicing** (e.g. advance payments) with statuses (Ready, Sent, Paid, Hold).
+- **UI UX Stability**: Implemented smart dropdown positioning and system-wide safety guards for asynchronous data loading.
 
 ## 3. Technical Insights & Architecture Patterns
 
-### A. Authentication & Security
-- **Pattern**: JWT verification middleware with server-side masking.
-- **Insight**: Masking data at the API layer (rather than just hiding it in the UI) ensures that unauthorized users cannot inspect sensitive JSON payloads in the browser console.
+### A. Tiered Role-Based Access Control (RBAC)
+- **Pattern**: Middleware-driven masking with explicit object mapping.
+- **Insight**: By returning fresh, mapped objects from the API (rather than spreading Prisma objects), we prevent accidental circular reference leaks and ensure 100% control over which fields reach specific users (e.g., masking crew ratings and financial estimates).
 
-### B. Financial Calculation Engine
-- **Pattern**: Centralized calculation helpers (`calculateBookingTotal`) shared across views.
-- **Insight**: Real-time aggregation at the booking, position, and project levels provides producers with immediate budgetary feedback during the crewing phase.
+### B. Financial Aggregation Engine
+- **Pattern**: Real-time cross-entity aggregation.
+- **Insight**: The system automatically combines personnel costs (from project bookings) with direct expenses to provide live variance tracking against both internal and working budgets.
 
-### C. Scalable Allocation
-- **Pattern**: Searchable components with limited initial result sets.
-- **Insight**: Filtering large datasets before rendering prevents UI lag and improves focus on the most qualified personnel.
+### C. Input Safety & Localization
+- **Pattern**: Localized numeric entry via `EuropeanNumberInput`.
+- **Insight**: Allowing users to enter data using their native decimal separator (comma) while processing it as valid floats in the background improves data accuracy and user satisfaction.
 
 ## 4. Current Architecture State
 
 ### Backend
-- **Prisma Schema**: Expanded with `RateCard` and updated `Booking` models.
-- **Middleware**: Dynamic masking applied to `/api/crew` and `/api/projects` endpoints based on user roles.
+- **Prisma Schema**: High-integrity relations between Projects, Companies, Budget Lines, Expenses, and Invoices.
+- **API**: Versioned routes with detailed logging and error reporting.
 
 ### Frontend
-- **State Management**: Localized string-to-float conversion ensures "input safety" during data entry of European-formatted numbers.
-- **RBAC**: Tab visibility and field-level rendering are strictly controlled via the `useAuth` hook.
+- **Routing**: Multi-tab project views and specialized main-level pages (Crew, Companies, Bookings, Sales).
+- **State Management**: Robust null-safety throughout the UI prevents crashes on partial data loads.
 
 ## 5. Future Roadmap
-1. **Automated Contracting**: PDF contract generation using rate card data.
-2. **Conflict Detection**: Automated alerts for crew double-bookings.
-3. **Email Integration**: Automated notifications for booking status changes.
+1. **Contract Generation**: Automated PDF contracting using rate card and project data.
+2. **Availability Automation**: Email/SMS outreach for crew availability requests.
+3. **Advanced Analytics**: Visual dashboards for budget vs. actual performance across multiple projects.
 
 ---
-*Created: April 18, 2026 | Last Updated: Session Summary (April 20, 2026)*
+*Created: April 18, 2026 | Last Updated: Session Summary (April 22, 2026)*

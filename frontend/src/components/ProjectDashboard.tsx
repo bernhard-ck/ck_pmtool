@@ -4,7 +4,7 @@ import {
   Briefcase, Calendar, FolderOpen, Plus, X, Trash2, ArrowUpDown, MapPin, Edit3, Save, 
   ExternalLink, LayoutGrid, List as ListIcon, Filter, Search, Archive, Tag as TagIcon, 
   RotateCcw, FileText, Users as UsersIcon, ShoppingBag, Package, Clock, CheckCircle, 
-  XCircle, Upload, Loader2, Cloud, Minus, ChevronDown, ChevronUp, UserPlus, Check,
+  XCircle, Upload, Loader2, Cloud, Minus, ChevronDown, ChevronUp, UserPlus, Check, Building2,
   Image as ImageIcon, FileAudio, FileVideo, Download, Eye, File, Folder, MessageSquare, AlertCircle, CheckSquare, Smile, Frown, HelpCircle, Heart, Star, Truck, ChefHat, IdCard, DollarSign
 } from 'lucide-react';
 import LocationInput from './LocationInput';
@@ -15,7 +15,37 @@ interface ProjectNeed { id: number; name: string; quantity: number; category: st
 interface ProjectDebrief { id: number; content: string; category: string; sentiment: string; resolved: boolean; important: boolean; createdAt: string; }
 interface ProjectLink { id: number; title: string; url: string; sticky: boolean; createdAt: string; }
 interface ProjectExport { id: number; filename: string; type: 'PDF' | 'CSV'; version: number; createdAt: string; }
-interface RateCard { id?: number; rate8hr?: number; rate10hr?: number; rate12hr?: number; travelDayRate?: number; buyoutRate?: number; mileageRate?: number; }
+interface RateCard { id?: number; title?: string; rate8hr?: number; rate10hr?: number; rate12hr?: number; travelDayRate?: number; buyoutRate?: number; mileageRate?: number; }
+
+interface Invoice {
+  id: number;
+  projectId: number;
+  amount: number;
+  status: 'IN_PROGRESS' | 'READY' | 'SENT' | 'PAID' | 'HOLD';
+  poNumber?: string;
+  description?: string;
+  date: string;
+}
+
+interface ProjectBudgetLine {
+  id: number;
+  category: string;
+  name: string;
+  estimatedCost?: number;
+  workCost?: number;
+  isHidden: boolean;
+  expenses: ProjectExpense[];
+  positions: Position[];
+}
+
+interface ProjectExpense {
+  id: number;
+  vendor: string;
+  description?: string;
+  amount: number;
+  date: string;
+  budgetLineId?: number;
+}
 
 interface Booking {
   id: number;
@@ -36,24 +66,31 @@ interface Booking {
   rateType?: 'RATE_CARD' | 'CUSTOM_DAY' | 'CUSTOM_TOTAL';
   rateCardId?: number;
   rateCard?: RateCard;
-  customRate?: number;
-  mileageExpenses?: number;
-  mealExpenses?: number;
-  otherExpenses?: number;
+  selectedRate?: string;
+  customRate?: number | string;
+  totalKm?: number | string;
+  mileageExpenses?: number | string | null;
+  mealExpenses?: number | string;
+  otherExpenses?: number | string;
 }
 
-interface Position { id: number; role: string; quantity: number; startDate?: string; endDate?: string; bookings: Booking[]; }
+interface Position { id: number; role: string; quantity: number; startDate?: string; endDate?: string; bookings: Booking[]; budgetLineId?: number; }
 interface Project {
   id: number; name: string; description?: string; status: string; location?: string;
   startDate?: string; endDate?: string; archived: boolean; tags: string[];
   projectDates: ProjectDate[]; positions: Position[]; documents: any[]; links: ProjectLink[]; needs: ProjectNeed[]; debriefs: ProjectDebrief[]; exports: ProjectExport[];
+  budgetLines: ProjectBudgetLine[]; expenses: ProjectExpense[];
+  clientId?: number;
+  client?: any;
+  salesBudget?: number;
+  invoices: Invoice[];
 }
-type ProjectTab = 'info' | 'crew' | 'files' | 'links' | 'needs' | 'assets' | 'schedule' | 'debrief';
+type ProjectTab = 'info' | 'crew' | 'files' | 'links' | 'needs' | 'assets' | 'schedule' | 'debrief' | 'financials';
 
 const getProjectMetrics = (project: Project) => {
-  const totalPositions = project.positions.reduce((acc, pos) => acc + (pos.quantity || 1), 0);
-  const confirmedBookings = project.positions.reduce((acc, pos) => {
-    return acc + pos.bookings.filter(b => b.status === 'CONFIRMED').length;
+  const totalPositions = (project.positions || []).reduce((acc, pos) => acc + (pos.quantity || 1), 0);
+  const confirmedBookings = (project.positions || []).reduce((acc, pos) => {
+    return acc + (pos.bookings || []).filter(b => b.status === 'CONFIRMED').length;
   }, 0);
   const openPositions = Math.max(0, totalPositions - confirmedBookings);
   const fillPercentage = totalPositions > 0 ? Math.round((confirmedBookings / totalPositions) * 100) : 0;
@@ -137,6 +174,7 @@ const SearchableCrewDropdown: React.FC<{
 }> = ({ allCrew, role, onSelect, hasSensitiveAccess }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [isOpen, setIsOpen] = useState(false);
+  const [openUpwards, setOpenUpwards] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const filteredCrew = allCrew
@@ -163,11 +201,20 @@ const SearchableCrewDropdown: React.FC<{
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const toggleDropdown = () => {
+    if (!isOpen && dropdownRef.current) {
+      const rect = dropdownRef.current.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      setOpenUpwards(spaceBelow < 300);
+    }
+    setIsOpen(!isOpen);
+  };
+
   return (
     <div className="relative" ref={dropdownRef}>
       <div 
         className="flex items-center gap-2 border border-gray-200 rounded-xl px-4 py-3 bg-white w-full cursor-pointer hover:border-blue-400 transition-all shadow-sm"
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={toggleDropdown}
       >
         <Search size={14} className="text-gray-400" />
         <span className="text-xs font-bold text-gray-400 uppercase tracking-widest truncate">
@@ -176,7 +223,7 @@ const SearchableCrewDropdown: React.FC<{
       </div>
 
       {isOpen && (
-        <div className="absolute z-50 left-0 right-0 mt-2 bg-white border border-gray-100 rounded-[1.5rem] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+        <div className={`absolute z-50 left-0 right-0 bg-white border border-gray-100 rounded-[1.5rem] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 ${openUpwards ? 'bottom-full mb-2' : 'top-full mt-2'}`}>
           <div className="p-3 border-b border-gray-50 bg-gray-50/50">
             <input 
               autoFocus
@@ -282,9 +329,10 @@ const getEmbedUrl = (url: string) => {
 
 const ProjectDashboard: React.FC = () => {
   const { user } = useAuth();
-  const hasSensitiveAccess = user?.roles?.some(r => ['Admin', 'Accountant', 'Producer'].includes(r));
+  const hasSensitiveAccess = user?.roles?.some(r => ['Admin', 'Accountant', 'Producer', 'External Producer'].includes(r));
   const [projects, setProjects] = useState<Project[]>([]);
   const [allCrew, setAllCrew] = useState<any[]>([]);
+  const [allCompanies, setAllCompanies] = useState<any[]>([]);
   const [projectFiles, setProjectFiles] = useState<any[]>([]);
   const [currentPath, setCurrentPath] = useState('');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -353,6 +401,67 @@ const ProjectDashboard: React.FC = () => {
     } catch (error) { alert('Delete failed'); }
   };
 
+  // --- Financial Handlers ---
+  const [isAddingBudgetLine, setIsAddingBudgetLine] = useState(false);
+  const [editingBudgetLineId, setEditingBudgetLineId] = useState<number | null>(null);
+  const [newBudgetLine, setNewBudgetLine] = useState({ name: '', category: 'General', estimatedCost: '', workCost: '', isHidden: false });
+
+  const [isAddingExpense, setIsAddingExpense] = useState(false);
+  const [editingExpenseId, setEditingExpenseId] = useState<number | null>(null);
+  const [newExpense, setNewExpense] = useState({ vendor: '', description: '', amount: '', date: new Date().toISOString().split('T')[0], budgetLineId: '' });
+
+  const handleAddBudgetLine = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!selectedProject || !newBudgetLine.name) return;
+    try {
+      await axios.post(`http://localhost:3001/api/projects/${selectedProject.id}/budget-lines`, newBudgetLine);
+      setIsAddingBudgetLine(false);
+      setNewBudgetLine({ name: '', category: 'General', estimatedCost: '', workCost: '', isHidden: false });
+      if (selectedProject) handleViewDetails(selectedProject.id, true);
+    } catch (error) { alert('Failed to add budget line'); }
+  };
+
+  const handleUpdateBudgetLine = async (id: number, data: any) => {
+    try {
+      await axios.put(`http://localhost:3001/api/budget-lines/${id}`, data);
+      setEditingBudgetLineId(null);
+      if (selectedProject) handleViewDetails(selectedProject.id, true);
+    } catch (error) { alert('Update failed'); }
+  };
+
+  const handleDeleteBudgetLine = async (id: number) => {
+    if (!window.confirm('Delete this budget line? This will unlink associated expenses.')) return;
+    try {
+      await axios.delete(`http://localhost:3001/api/budget-lines/${id}`);
+      if (selectedProject) handleViewDetails(selectedProject.id, true);
+    } catch (error) { alert('Delete failed'); }
+  };
+
+  const handleAddExpense = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!selectedProject || !newExpense.vendor || !newExpense.amount) return;
+    try {
+      await axios.post(`http://localhost:3001/api/projects/${selectedProject.id}/expenses`, newExpense);
+      setIsAddingExpense(false);
+      setNewExpense({ vendor: '', description: '', amount: '', date: new Date().toISOString().split('T')[0], budgetLineId: '' });
+      if (selectedProject) handleViewDetails(selectedProject.id, true);
+    } catch (error) { alert('Failed to add expense'); }
+  };
+
+  const handleUpdateExpense = async (id: number, data: any) => {
+    try {
+      await axios.put(`http://localhost:3001/api/expenses/${id}`, data);
+      setEditingExpenseId(null);
+      if (selectedProject) handleViewDetails(selectedProject.id, true);
+    } catch (error) { alert('Update failed'); }
+  };
+
+  const handleDeleteExpense = async (id: number) => {
+    if (!window.confirm('Delete this expense?')) return;
+    try {
+      await axios.delete(`http://localhost:3001/api/expenses/${id}`);
+      if (selectedProject) handleViewDetails(selectedProject.id, true);
+    } catch (error) { alert('Delete failed'); }
+  };
+
   const [isExporting, setIsExporting] = useState(false);
   const [isExportDropdownOpen, setIsExportDropdownOpen] = useState(false);
 
@@ -362,7 +471,7 @@ const ProjectDashboard: React.FC = () => {
     setIsExportDropdownOpen(false);
     try {
       await axios.post(`http://localhost:3001/api/projects/${selectedProject.id}/exports`, { type });
-      handleViewDetails(selectedProject.id, true);
+      if (selectedProject) handleViewDetails(selectedProject.id, true);
     } catch (error) {
       alert('Export failed');
     } finally {
@@ -387,7 +496,11 @@ const ProjectDashboard: React.FC = () => {
     }
   };
 
-  const initialFormState = { name: '', description: '', status: 'Lead', location: '', startDate: '', endDate: '', tags: [] as string[], projectDates: [] as ProjectDate[] };
+  const initialFormState = { 
+    name: '', description: '', status: 'Lead', location: '', startDate: '', endDate: '', 
+    tags: [] as string[], projectDates: [] as ProjectDate[], 
+    clientId: '' as string | number
+  };
 
   const handleAddDebrief = async (e: React.FormEvent) => {
     e.preventDefault(); if (!selectedProject || !newDebrief.content) return;
@@ -424,7 +537,7 @@ const ProjectDashboard: React.FC = () => {
   ];
 
   const [isAddingPosition, setIsAddingPosition] = useState(false);
-  const [newPositionData, setNewPositionData] = useState({ role: '', quantity: 1, startDate: '', endDate: '' });
+  const [newPositionData, setNewPositionData] = useState({ role: '', quantity: 1, startDate: '', endDate: '', budgetLineId: '' });
   const [globalSkills, setGlobalSkills] = useState<string[]>([]);
 
   const fetchProjects = useCallback(async () => {
@@ -483,7 +596,14 @@ const ProjectDashboard: React.FC = () => {
 
   useEffect(() => {
     const fetchInit = async () => {
-      try { const response = await axios.get('http://localhost:3001/api/crew'); setAllCrew(response.data); } catch (error) { console.error(error); }
+      try { 
+        const [crewRes, compRes] = await Promise.all([
+          axios.get('http://localhost:3001/api/crew'),
+          axios.get('http://localhost:3001/api/companies')
+        ]);
+        setAllCrew(crewRes.data);
+        setAllCompanies(compRes.data);
+      } catch (error) { console.error(error); }
       fetchSuggestions();
       fetchPhases();
     };
@@ -521,19 +641,41 @@ const ProjectDashboard: React.FC = () => {
   const handleViewDetails = async (id: number, keepTab = false) => {
     try {
       const response = await axios.get(`http://localhost:3001/api/projects/${id}`);
-      const project = response.data; setSelectedProject(project);
-      setFormData({
-        name: project.name, description: project.description || '', status: project.status, location: project.location || '',
-        startDate: project.startDate ? project.startDate.split('T')[0] : '',
-        endDate: project.endDate ? project.endDate.split('T')[0] : '',
+      const project = response.data; 
+      if (!project) return;
+      
+      // Ensure all required fields are present to prevent crashes in render
+      const safeProject = {
+        ...project,
         tags: project.tags || [],
-        projectDates: project.projectDates.map((pd: any) => ({ id: pd.id, label: pd.label, startDate: pd.startDate.split('T')[0], endDate: pd.endDate.split('T')[0] }))
-      });
-      setIsDetailsOpen(true); setIsEditMode(false); 
-      if (!keepTab) setActiveTab('info');
-    } catch (error) { console.error(error); }
-  };
+        projectDates: project.projectDates || [],
+        positions: project.positions || [],
+        links: project.links || [],
+        needs: project.needs || [],
+        debriefs: project.debriefs || [],
+        exports: project.exports || [],
+        budgetLines: project.budgetLines || [],
+        expenses: project.expenses || []
+      };
 
+      setSelectedProject(safeProject);
+      setFormData({
+        name: safeProject.name, description: safeProject.description || '', status: safeProject.status, location: safeProject.location || '',
+        startDate: safeProject.startDate ? safeProject.startDate.split('T')[0] : '',
+        endDate: safeProject.endDate ? safeProject.endDate.split('T')[0] : '',
+        tags: safeProject.tags,
+        clientId: safeProject.clientId || '',
+        projectDates: safeProject.projectDates.map((pd: any) => ({ 
+          id: pd.id, 
+          label: pd.label || 'Date Entry', 
+          startDate: pd.startDate ? pd.startDate.split('T')[0] : '', 
+          endDate: pd.endDate ? pd.endDate.split('T')[0] : '' 
+        }))
+      });
+      setIsDetailsOpen(true); setIsEditMode(false);
+      if (!keepTab) setActiveTab('info');
+    } catch (error) { console.error('VIEW DETAILS ERROR:', error); alert('Failed to load project details.'); }
+  };
   const handleAddNeed = async (e: React.FormEvent) => {
     e.preventDefault(); if (!selectedProject) return;
     if (!newNeed.name) {
@@ -665,7 +807,7 @@ const ProjectDashboard: React.FC = () => {
     try {
       await axios.post(`http://localhost:3001/api/projects/${selectedProject.id}/positions`, newPositionData);
       setIsAddingPosition(false);
-      setNewPositionData({ role: '', quantity: 1, startDate: '', endDate: '' });
+      setNewPositionData({ role: '', quantity: 1, startDate: '', endDate: '', budgetLineId: '' } as any);
       handleViewDetails(selectedProject.id, true);
     } catch (error) { alert('Failed to add position.'); }
   };
@@ -687,30 +829,29 @@ const ProjectDashboard: React.FC = () => {
   const getProjectTimelineInsights = (project: Project) => {
     const now = new Date();
     const todayStr = now.toISOString().split('T')[0];
-    
+
     let currentPhase = null;
     const milestones: { label: string, date: string }[] = [];
 
-    project.projectDates.forEach(pd => {
-      const start = pd.startDate.split('T')[0];
-      const end = pd.endDate.split('T')[0];
-      
-      if (todayStr >= start && todayStr <= end) {
+    (project.projectDates || []).forEach(pd => {
+      const start = pd.startDate?.split('T')[0];
+      const end = pd.endDate?.split('T')[0];
+
+      if (start && end && todayStr >= start && todayStr <= end) {
         currentPhase = pd.label;
       }
 
-      const lowerLabel = pd.label.toLowerCase();
-      if (['show', 'production', 'deadline'].includes(lowerLabel)) {
-        milestones.push({ 
-          label: pd.label, 
-          date: new Date(pd.startDate).toLocaleDateString(undefined, { day: '2-digit', month: 'short' }) 
+      const lowerLabel = (pd.label || '').toLowerCase();
+      if (['show', 'production', 'deadline'].includes(lowerLabel) && pd.startDate) {
+        milestones.push({
+          label: pd.label,
+          date: new Date(pd.startDate).toLocaleDateString(undefined, { day: '2-digit', month: 'short' })
         });
       }
     });
 
     return { currentPhase, milestones };
   };
-
   return (
     <div className="space-y-6 font-sans">
       <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4">
@@ -741,16 +882,20 @@ const ProjectDashboard: React.FC = () => {
                 { id: 'files', label: 'Documents', icon: <Cloud size={18} /> },
                 { id: 'links', label: 'Links', icon: <ExternalLink size={18} /> },
                 { id: 'needs', label: 'Needs', icon: <ShoppingBag size={18} /> },
-                { id: 'assets', label: 'Assets', icon: <Package size={18} /> }              ].map(tab => (
+                { id: 'assets', label: 'Assets', icon: <Package size={18} /> },
+                hasSensitiveAccess ? { id: 'financials', label: 'Financials', icon: <DollarSign size={18} /> } : null
+                ].filter(Boolean).map(tab => (
+
                 <button 
-                  key={tab.id} 
-                  onClick={() => { setActiveTab(tab.id as ProjectTab); setIsEditMode(false); }} 
-                  className={`flex items-center gap-2 sm:gap-3 px-4 sm:px-6 py-4 sm:py-6 text-[9px] sm:text-[10px] font-black uppercase tracking-[0.2em] transition-all border-b-4 whitespace-nowrap ${activeTab === tab.id ? 'border-blue-600 text-blue-600 bg-blue-50/20' : 'border-transparent text-gray-400 hover:text-gray-700 hover:bg-gray-50'}`}
+                  key={(tab as any).id} 
+                  onClick={() => { setActiveTab((tab as any).id as ProjectTab); setIsEditMode(false); }} 
+                  className={`flex items-center gap-2 sm:gap-3 px-4 sm:px-6 py-4 sm:py-6 text-[9px] sm:text-[10px] font-black uppercase tracking-[0.2em] transition-all border-b-4 whitespace-nowrap ${activeTab === (tab as any).id ? 'border-blue-600 text-blue-600 bg-blue-50/20' : 'border-transparent text-gray-400 hover:text-gray-700 hover:bg-gray-50'}`}
                 >
-                  {tab.icon}
-                  <span className="">{tab.label}</span>
+                  {(tab as any).icon}
+                  <span className="">{(tab as any).label}</span>
                 </button>
-              ))}
+                ))}
+
             </div>
             <div className="p-6 sm:p-10 overflow-y-auto flex-1 bg-white">
               {activeTab === 'info' && (
@@ -762,7 +907,36 @@ const ProjectDashboard: React.FC = () => {
                     </div>
                     <div className="lg:col-span-4 space-y-8 bg-gray-50/50 p-8 rounded-[2rem] border border-gray-50 shadow-inner">
                       <div><h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">Location</h4>{isEditMode ? <LocationInput value={formData.location} onChange={(val) => setFormData({...formData, location: val})} className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm shadow-sm outline-none focus:ring-2 focus:ring-blue-500 font-bold" /> : <div className="space-y-4"><div className="flex items-start gap-3 text-gray-800"><MapPin size={20} className="text-red-500 shrink-0 mt-1" /><span className="font-bold text-sm leading-relaxed">{selectedProject.location || 'TBD'}</span></div>{selectedProject.location && <div className="flex gap-2 pt-2"><a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedProject.location)}`} target="_blank" rel="noopener noreferrer" className="flex-1 px-4 py-2 bg-white border border-gray-200 rounded-xl text-[9px] font-black uppercase tracking-widest text-blue-600 hover:bg-blue-50 transition text-center shadow-sm flex items-center justify-center gap-2"><ExternalLink size={12} /> Maps</a><a href={`https://www.google.com/search?q=weather+${encodeURIComponent(selectedProject.location)}`} target="_blank" rel="noopener noreferrer" className="flex-1 px-4 py-2 bg-white border border-gray-200 rounded-xl text-[9px] font-black uppercase tracking-widest text-orange-600 hover:bg-orange-50 transition text-center shadow-sm flex items-center justify-center gap-2"><Cloud size={12} /> Weather</a></div>}</div>}</div>
-                      <div className="pt-6 border-t border-gray-200"><h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">Operational Status</h4>{isEditMode ? <select className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm bg-white shadow-sm outline-none focus:ring-2 focus:ring-blue-500 font-bold uppercase" value={formData.status} onChange={(e) => setFormData({...formData, status: e.target.value})}>{STATUS_OPTIONS.slice(1).map(opt => <option key={opt} value={opt}>{opt}</option>)}</select> : <span className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.2em] shadow-sm border ${selectedProject.status === 'Lead' ? 'bg-purple-100 text-purple-700' : selectedProject.status === 'In Progress' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>{selectedProject.status}</span>}</div>
+                      
+                      <div className="pt-6 border-t border-gray-200 space-y-6">
+                        <div>
+                          <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3 flex items-center gap-2"><Building2 size={12} /> Commercial Details</h4>
+                          {isEditMode ? (
+                            <div className="space-y-4">
+                              <select 
+                                className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm bg-white shadow-sm outline-none focus:ring-2 focus:ring-blue-500 font-bold uppercase"
+                                value={formData.clientId}
+                                onChange={(e) => setFormData({...formData, clientId: e.target.value})}
+                              >
+                                <option value="">No Client Linked</option>
+                                {(allCompanies || []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                              </select>
+                            </div>
+                          ) : (
+                            <div className="space-y-3">
+                              <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
+                                <span className="text-[8px] font-black text-gray-400 uppercase block mb-1">Client Entity</span>
+                                <span className="text-xs font-black text-gray-800 uppercase">{selectedProject.client?.name || '—'}</span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="pt-6 border-t border-gray-100">
+                          <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">Operational Status</h4>
+                          {isEditMode ? <select className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm bg-white shadow-sm outline-none focus:ring-2 focus:ring-blue-500 font-bold uppercase" value={formData.status} onChange={(e) => setFormData({...formData, status: e.target.value})}>{STATUS_OPTIONS.slice(1).map(opt => <option key={opt} value={opt}>{opt}</option>)}</select> : <span className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.2em] shadow-sm border ${selectedProject.status === 'Lead' ? 'bg-purple-100 text-purple-700' : selectedProject.status === 'In Progress' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>{selectedProject.status}</span>}
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -853,7 +1027,7 @@ const ProjectDashboard: React.FC = () => {
                   )}
                   {needsViewMode === 'list' ? (
                     <div className="space-y-12">
-                      {Object.entries(selectedProject.needs.reduce((acc: any, need) => { 
+                      {Object.entries((selectedProject.needs || []).reduce((acc: any, need) => { 
                         const cat = need.category || 'General'; 
                         const sub = need.subCategory || '';
                         if (!acc[cat]) acc[cat] = {}; 
@@ -951,7 +1125,7 @@ const ProjectDashboard: React.FC = () => {
                             })}
                           </div>
                         </div>
-                        {Object.entries(selectedProject.needs.reduce((acc: any, need) => {
+                        {Object.entries((selectedProject.needs || []).reduce((acc: any, need) => {
                           const cat = need.category || 'General';
                           if (!acc[cat]) acc[cat] = [];
                           acc[cat].push(need);
@@ -1209,12 +1383,12 @@ const ProjectDashboard: React.FC = () => {
                   )}
 
                   <div className="grid grid-cols-1 gap-6">
-                    {selectedProject.links.length === 0 ? (
+                    {(selectedProject.links || []).length === 0 ? (
                       <div className="p-32 text-center text-gray-300 font-black uppercase tracking-[0.3em] text-xs bg-gray-50/30 rounded-[3rem] border-2 border-dashed border-gray-100">
                         No links added yet.
                       </div>
                     ) : (
-                      selectedProject.links.map((link) => {
+                      (selectedProject.links || []).map((link) => {
                         const embedUrl = getEmbedUrl(link.url);
                         const isEditing = editingLinkId === link.id;
                         const isExpanded = expandedLinkIds.includes(link.id);
@@ -1308,7 +1482,7 @@ const ProjectDashboard: React.FC = () => {
                       </div>
                     </div>
                     <button
-                      onClick={() => { setIsAddingPosition(!isAddingPosition); setNewPositionData({ role: '', quantity: 1, startDate: '', endDate: '' }); }}
+                      onClick={() => { setIsAddingPosition(!isAddingPosition); setNewPositionData({ role: '', quantity: 1, startDate: '', endDate: '', budgetLineId: '' }); }}
                       className="bg-blue-600 text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-3 hover:bg-blue-700 transition shadow-xl shadow-blue-100"
                     >
                       {isAddingPosition ? <X size={16} /> : <Plus size={16} />} {isAddingPosition ? 'Cancel' : 'New Position'}
@@ -1320,8 +1494,8 @@ const ProjectDashboard: React.FC = () => {
                       <div>
                         <p className="text-[10px] font-black text-amber-600 uppercase tracking-widest mb-1">Estimated Personnel Expenditure</p>
                         <h3 className="text-3xl font-black text-amber-900">
-                          €{selectedProject.positions.reduce((acc, pos) => {
-                            return acc + pos.bookings.reduce((bAcc, b) => bAcc + calculateBookingTotal(b), 0);
+                          €{(selectedProject.positions || []).reduce((acc, pos) => {
+                            return acc + (pos.bookings || []).reduce((bAcc, b) => bAcc + calculateBookingTotal(b), 0);
                           }, 0).toLocaleString('de-DE', { minimumFractionDigits: 2 })}
                         </h3>
                       </div>
@@ -1369,21 +1543,34 @@ const ProjectDashboard: React.FC = () => {
                             onChange={(e) => setNewPositionData({...newPositionData, endDate: e.target.value})}
                           />
                         </div>
+                        <div className="space-y-1">
+                          <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1">Budget Allocation</label>
+                          <select 
+                            className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500 bg-white uppercase"
+                            value={newPositionData.budgetLineId}
+                            onChange={(e) => setNewPositionData({...newPositionData, budgetLineId: e.target.value})}
+                          >
+                            <option value="">No Specific Budget Line</option>
+                            {(selectedProject.budgetLines || []).map(line => (
+                              <option key={line.id} value={line.id}>{line.category}: {line.name}</option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
                       <div className="flex justify-end">
                         <button type="submit" className="bg-blue-600 text-white px-10 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] shadow-lg hover:bg-blue-700 transition">Initialize Position</button>
                       </div>
                     </form>
                   )}                  <div className="grid grid-cols-1 gap-6">
-                    {selectedProject.positions.length === 0 ? (
+                    {(selectedProject.positions || []).length === 0 ? (
                       <div className="p-32 text-center text-gray-300 font-black uppercase tracking-[0.3em] text-xs bg-gray-50/30 rounded-[3rem] border-2 border-dashed border-gray-100">
                         No positions created yet.
                       </div>
                     ) : (
-                      selectedProject.positions.map((pos: Position) => {
-                        const confirmedCount = pos.bookings.filter(b => b.status === 'CONFIRMED').length;
+                      (selectedProject.positions || []).map((pos: Position) => {
+                        const confirmedCount = (pos.bookings || []).filter(b => b.status === 'CONFIRMED').length;
                         const fillRate = Math.round((confirmedCount / (pos.quantity || 1)) * 100);
-                        const positionTotal = pos.bookings.reduce((acc, b) => acc + calculateBookingTotal(b), 0);
+                        const positionTotal = (pos.bookings || []).reduce((acc, b) => acc + calculateBookingTotal(b), 0);
                         const isEditingPosition = editingPositionId === pos.id;
 
                         if (isEditingPosition) {
@@ -1393,7 +1580,7 @@ const ProjectDashboard: React.FC = () => {
                                 <h3 className="text-[10px] font-black text-blue-600 uppercase tracking-widest">Edit Position</h3>
                                 <button onClick={() => setEditingPositionId(null)} className="text-gray-400 hover:text-gray-600"><X size={18} /></button>
                               </div>
-                              <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
+                              <div className="grid grid-cols-1 md:grid-cols-5 gap-6 mb-6">
                                 <div className="space-y-1">
                                   <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1">Role</label>
                                   <input 
@@ -1428,6 +1615,19 @@ const ProjectDashboard: React.FC = () => {
                                     value={editingPositionData.endDate?.split('T')[0] || ''}
                                     onChange={(e) => setEditingPositionData({...editingPositionData, endDate: e.target.value})}
                                   />
+                                </div>
+                                <div className="space-y-1">
+                                  <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1">Budget Allocation</label>
+                                  <select 
+                                    className="w-full border border-blue-200 rounded-xl px-4 py-2.5 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500 bg-white uppercase"
+                                    value={editingPositionData.budgetLineId || ''}
+                                    onChange={(e) => setEditingPositionData({...editingPositionData, budgetLineId: e.target.value})}
+                                  >
+                                    <option value="">No Specific Budget Line</option>
+                                    {selectedProject.budgetLines.map(line => (
+                                      <option key={line.id} value={line.id}>{line.category}: {line.name}</option>
+                                    ))}
+                                  </select>
                                 </div>
                               </div>
                               <div className="flex justify-end gap-3">
@@ -1503,7 +1703,7 @@ const ProjectDashboard: React.FC = () => {
                                     allCrew={allCrew as any} 
                                     role={pos.role} 
                                     onSelect={(crewMemberId) => handleAllocateCrew(pos.id, crewMemberId)} 
-                                    hasSensitiveAccess={hasSensitiveAccess}
+                                    hasSensitiveAccess={!!hasSensitiveAccess}
                                   />
                                   <div className="mt-2 text-[8px] font-black text-gray-300 uppercase tracking-tighter text-right">
                                     Only showing crew with "{pos.role}" skill
@@ -1513,12 +1713,12 @@ const ProjectDashboard: React.FC = () => {
 
                               {/* Bookings Grid */}
                               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                {pos.bookings.length === 0 ? (
+                                {(pos.bookings || []).length === 0 ? (
                                   <div className="col-span-full py-12 text-center border-2 border-dashed border-gray-50 rounded-[2rem]">
                                     <div className="text-[10px] font-black text-gray-300 uppercase tracking-widest">No candidates allocated to this position yet.</div>
                                   </div>
                                 ) : (
-                                  pos.bookings.map((booking: any) => {
+                                  (pos.bookings || []).map((booking: any) => {
                                     const getStatusStyles = (status: string) => {
                                       switch(status) {
                                         case 'CONFIRMED': return 'bg-green-500 shadow-[0_0_12px_rgba(34,197,94,0.4)]';
@@ -1733,7 +1933,7 @@ const ProjectDashboard: React.FC = () => {
                                               </div>
                                               <div className="flex items-center gap-2">
                                                 <div className="text-[8px] text-gray-400 font-black uppercase tracking-widest mt-0.5">{booking.status.replace(/_/g, ' ')}</div>
-                                                {hasSensitiveAccess && booking.crewMember?.rating && (
+                                                {hasSensitiveAccess && typeof booking.crewMember?.rating === 'number' && (
                                                   <div className="flex gap-0.5">
                                                     {[1, 2, 3, 4, 5].map(star => (
                                                       <Star key={star} size={8} className={star <= (booking.crewMember?.rating || 0) ? 'fill-amber-400 text-amber-400' : 'text-gray-200'} />
@@ -1741,6 +1941,7 @@ const ProjectDashboard: React.FC = () => {
                                                   </div>
                                                 )}
                                               </div>
+
                                             </div>
                                           </div>
                                           <div className="flex items-center gap-1 opacity-0 group-hover/booking:opacity-100 transition-opacity">
@@ -1792,8 +1993,9 @@ const ProjectDashboard: React.FC = () => {
                                           </div>
                                         )}
 
-                                        {hasSensitiveAccess && booking.crewMember?.rateCards && booking.crewMember.rateCards.length > 0 && (
-                                          <div className="mb-4 space-y-2 border-t border-amber-50 pt-3">
+                                        {hasSensitiveAccess && (booking.rateType === 'CUSTOM_DAY' || booking.rateType === 'CUSTOM_TOTAL' || (booking.crewMember?.rateCards && booking.crewMember.rateCards.length > 0)) && (
+                                          <div className="mb-4 space-y-2 border-t border-amber-50 pt-3 text-left">
+
                                             <div className="text-[8px] font-black text-amber-600 uppercase tracking-widest flex items-center justify-between">
                                               <div className="flex items-center gap-1"><DollarSign size={10} /> {booking.rateType === 'RATE_CARD' ? 'Active Rate Card' : 'Custom Pricing'}</div>
                                               {booking.rateType === 'RATE_CARD' && booking.rateCard && (
@@ -1855,7 +2057,7 @@ const ProjectDashboard: React.FC = () => {
                 <div className="space-y-10 animate-in fade-in duration-300">
                   <div className="bg-gray-50/50 p-10 rounded-[3rem] border border-gray-100 shadow-inner">
                     <div className="flex justify-between items-center mb-10"><h4 className="text-sm font-black text-gray-900 flex items-center gap-3 uppercase tracking-widest"><Calendar size={20} className="text-blue-600" /> Production Timeline Phases</h4>{isEditMode && <button onClick={addDateEntry} className="text-[10px] font-black uppercase tracking-[0.2em] bg-white border border-gray-200 px-6 py-3 rounded-2xl flex items-center gap-2 hover:bg-gray-100 transition shadow-sm"><Plus size={16} /> Add New Phase</button>}</div>
-                    <div className="space-y-6">{isEditMode && <div className="grid grid-cols-2 gap-8 pb-10 border-b border-gray-200 mb-10"><div className="space-y-2"><label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Total Project Start</label><input type="date" className="w-full border border-gray-200 rounded-2xl px-5 py-4 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500" value={formData.startDate} onChange={(e) => setFormData({...formData, startDate: e.target.value})} /></div><div className="space-y-2"><label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Total Project End</label><input type="date" className="w-full border border-gray-200 rounded-2xl px-5 py-4 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500" value={formData.endDate} onChange={(e) => setFormData({...formData, endDate: e.target.value})} /></div></div>}{isEditMode ? <div className="space-y-4">{formData.projectDates.map((pd, index) => (
+                    <div className="space-y-6">{isEditMode && <div className="grid grid-cols-2 gap-8 pb-10 border-b border-gray-200 mb-10"><div className="space-y-2"><label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Total Project Start</label><input type="date" className="w-full border border-gray-200 rounded-2xl px-5 py-4 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500" value={formData.startDate} onChange={(e) => setFormData({...formData, startDate: e.target.value})} /></div><div className="space-y-2"><label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Total Project End</label><input type="date" className="w-full border border-gray-200 rounded-2xl px-5 py-4 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500" value={formData.endDate} onChange={(e) => setFormData({...formData, endDate: e.target.value})} /></div></div>}{isEditMode ? <div className="space-y-4">{(formData.projectDates || []).map((pd, index) => (
                       <div key={index} className="flex flex-wrap items-end gap-6 p-6 bg-white rounded-[2rem] border border-gray-100 shadow-sm transition-all hover:border-blue-300 group">
                         <div className="flex-1 min-w-[200px] space-y-2">
                           <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1 flex items-center gap-1.5"><Calendar size={12} /> Phase Identity</label>
@@ -1886,10 +2088,10 @@ const ProjectDashboard: React.FC = () => {
                               }}
                             >
                               <option value="" disabled>SELECT PHASE...</option>
-                              {globalPhases.map(phase => (
+                              {(globalPhases || []).map(phase => (
                                 <option key={phase} value={phase}>{phase}</option>
                               ))}
-                              {pd.label && !globalPhases.includes(pd.label) && <option value="CUSTOM" className="text-gray-400">--- {pd.label} ---</option>}
+                              {pd.label && !(globalPhases || []).includes(pd.label) && <option value="CUSTOM" className="text-gray-400">--- {pd.label} ---</option>}
                               <option value="ADD_NEW" className="text-blue-600 font-black">+ ADD CUSTOM PHASE...</option>
                             </select>
                           )}
@@ -1904,7 +2106,7 @@ const ProjectDashboard: React.FC = () => {
                         </div>
                         <button onClick={() => removeDateEntry(index)} className="text-gray-300 hover:text-red-500 p-3 hover:bg-red-50 rounded-full transition mb-0.5"><Trash2 size={20} /></button>
                       </div>
-                    ))}</div> : <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8"><div className="border-l-8 border-blue-600 pl-6 bg-white p-6 rounded-r-[2rem] shadow-sm flex flex-col justify-center min-h-[100px]"><div className="text-[10px] font-black text-blue-600 uppercase tracking-[0.3em]">Operational Window</div><div className="text-base font-black text-gray-900 mt-2 tracking-tight uppercase">{formatDate(selectedProject.startDate)} — {formatDate(selectedProject.endDate)}</div></div>{selectedProject.projectDates.map((pd, idx) => (
+                    ))}</div> : <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8"><div className="border-l-8 border-blue-600 pl-6 bg-white p-6 rounded-r-[2rem] shadow-sm flex flex-col justify-center min-h-[100px]"><div className="text-[10px] font-black text-blue-600 uppercase tracking-[0.3em]">Operational Window</div><div className="text-base font-black text-gray-900 mt-2 tracking-tight uppercase">{formatDate(selectedProject.startDate)} — {formatDate(selectedProject.endDate)}</div></div>{(selectedProject.projectDates || []).map((pd, idx) => (
                       <div key={idx} className="border-l-8 border-gray-300 pl-6 bg-white/50 p-6 rounded-r-[2rem] shadow-sm transition hover:border-blue-400 flex flex-col justify-center min-h-[100px]"><div className="text-[10px] font-black text-gray-400 uppercase tracking-[0.3em]">{pd.label}</div><div className="text-base font-bold text-gray-800 mt-2 tracking-tight uppercase">{formatDate(pd.startDate)} — {formatDate(pd.endDate)}</div></div>
                     ))}</div>}</div>
                   </div>
@@ -2010,6 +2212,347 @@ const ProjectDashboard: React.FC = () => {
                   </div>
                 </div>
               )}
+
+              {activeTab === 'financials' && (
+                <div className="space-y-12 animate-in fade-in duration-300">
+                  <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-amber-50/30 p-8 rounded-[2rem] border border-amber-100/50 shadow-inner gap-6">
+                    <div className="flex items-center gap-4">
+                      <div className="p-3 bg-amber-600 text-white rounded-2xl shadow-lg"><DollarSign size={24} /></div>
+                      <div>
+                        <h4 className="font-black text-amber-900 uppercase tracking-widest text-sm">Project Financials & Budget</h4>
+                        <p className="text-[10px] text-amber-700/60 font-black uppercase tracking-widest mt-1">Multi-tiered budgeting and expense tracking.</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <button 
+                        onClick={() => { setIsAddingBudgetLine(!isAddingBudgetLine); setIsAddingExpense(false); }}
+                        className="bg-white border border-amber-200 text-amber-600 px-6 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-3 hover:bg-amber-50 transition shadow-sm"
+                      >
+                        {isAddingBudgetLine ? <X size={16} /> : <Plus size={16} />} {isAddingBudgetLine ? 'Cancel' : 'New Budget Line'}
+                      </button>
+                      <button 
+                        onClick={() => { setIsAddingExpense(!isAddingExpense); setIsAddingBudgetLine(false); }}
+                        className="bg-amber-600 text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-3 hover:bg-amber-700 transition shadow-xl shadow-amber-100"
+                      >
+                        {isAddingExpense ? <X size={16} /> : <Plus size={16} />} {isAddingExpense ? 'Cancel' : 'Record Expense'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Summary Cards */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                    <div className="bg-white p-8 rounded-[2rem] border border-gray-100 shadow-sm">
+                      <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Working Budget</p>
+                      <h3 className="text-3xl font-black text-gray-900">
+                        €{(selectedProject.budgetLines || []).reduce((acc, line) => acc + (line.workCost || 0), 0).toLocaleString('de-DE', { minimumFractionDigits: 2 })}
+                      </h3>
+                      <div className="mt-4 flex items-center gap-2">
+                        <div className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                        <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Allocated Production Funds</span>
+                      </div>
+                    </div>
+
+                    <div className="bg-white p-8 rounded-[2rem] border border-gray-100 shadow-sm">
+                      <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Total Actual Expenses</p>
+                      <h3 className="text-3xl font-black text-gray-900">
+                        €{(
+                          (selectedProject.expenses || []).reduce((acc, exp) => acc + (exp.amount || 0), 0) +
+                          (selectedProject.positions || []).reduce((acc, pos) => acc + (pos.bookings || []).reduce((bAcc, b) => bAcc + calculateBookingTotal(b), 0), 0)
+                        ).toLocaleString('de-DE', { minimumFractionDigits: 2 })}
+                      </h3>
+                      <div className="mt-4 flex items-center gap-2">
+                        <div className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                        <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Personnel + General Expenses</span>
+                      </div>
+                    </div>
+
+                    <div className="bg-white p-8 rounded-[2rem] border border-gray-100 shadow-sm">
+                      <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Budget Variance</p>
+                      {(() => {
+                        const workBudget = (selectedProject.budgetLines || []).reduce((acc, line) => acc + (line.workCost || 0), 0);
+                        const actualTotal = (selectedProject.expenses || []).reduce((acc, exp) => acc + (exp.amount || 0), 0) +
+                                           (selectedProject.positions || []).reduce((acc, pos) => acc + (pos.bookings || []).reduce((bAcc, b) => bAcc + calculateBookingTotal(b), 0), 0);
+                        const variance = workBudget - actualTotal;
+                        return (
+                          <>
+                            <h3 className={`text-3xl font-black ${variance >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                              {variance >= 0 ? '+' : ''}€{variance.toLocaleString('de-DE', { minimumFractionDigits: 2 })}
+                            </h3>
+                            <div className="mt-4 flex items-center gap-2">
+                              <div className={`w-1.5 h-1.5 rounded-full ${variance >= 0 ? 'bg-green-500' : 'bg-red-500'}`} />
+                              <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Remaining vs. Working Budget</span>
+                            </div>
+                          </>
+                        );
+                      })()}
+                    </div>
+                  </div>
+
+                  {isAddingBudgetLine && (
+                    <form onSubmit={handleAddBudgetLine} className="p-10 bg-white border-2 border-amber-200 rounded-[2.5rem] shadow-xl animate-in slide-in-from-top-4 duration-300 space-y-8">
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+                        <div className="space-y-2">
+                          <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Line Name</label>
+                          <input required className="w-full border border-gray-200 rounded-2xl px-6 py-4 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. Camera Rental" value={newBudgetLine.name} onChange={e => setNewBudgetLine({...newBudgetLine, name: e.target.value})} />
+                        </div>
+                        <div className="space-y-2">
+                          <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Category</label>
+                          <input className="w-full border border-gray-200 rounded-2xl px-6 py-4 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. Equipment" value={newBudgetLine.category} onChange={e => setNewBudgetLine({...newBudgetLine, category: e.target.value})} />
+                        </div>
+                        <div className="space-y-2">
+                          <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Work Budget (€)</label>
+                          <EuropeanNumberInput className="w-full border border-gray-200 rounded-2xl px-6 py-4 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-amber-500" placeholder="0,00" value={newBudgetLine.workCost} onChange={val => setNewBudgetLine({...newBudgetLine, workCost: val})} />
+                        </div>
+                        {user?.roles?.some(r => ['Admin', 'Accountant'].includes(r)) && (
+                          <div className="space-y-2">
+                            <label className="text-[10px] font-black text-amber-600 uppercase tracking-widest ml-1">Estimated Budget (€)</label>
+                            <EuropeanNumberInput className="w-full border border-amber-200 rounded-2xl px-6 py-4 text-sm font-black shadow-sm outline-none focus:ring-2 focus:ring-amber-500 bg-amber-50/30" placeholder="0,00" value={newBudgetLine.estimatedCost} onChange={val => setNewBudgetLine({...newBudgetLine, estimatedCost: val})} />
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <label className="flex items-center gap-4 cursor-pointer group">
+                          <div className={`w-12 h-6 rounded-full p-1 transition-colors ${newBudgetLine.isHidden ? 'bg-amber-600' : 'bg-gray-200'}`}>
+                            <div className={`w-4 h-4 bg-white rounded-full transition-transform ${newBudgetLine.isHidden ? 'translate-x-6' : 'translate-x-0'}`} />
+                          </div>
+                          <input type="checkbox" className="hidden" checked={newBudgetLine.isHidden} onChange={e => setNewBudgetLine({...newBudgetLine, isHidden: e.target.checked})} />
+                          <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest group-hover:text-amber-600 transition-colors">Hide from Producers</span>
+                        </label>
+                        <button type="submit" className="bg-amber-600 text-white px-12 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] shadow-lg hover:bg-amber-700 transition">Initialize Line Item</button>
+                      </div>
+                    </form>
+                  )}
+
+                  {isAddingExpense && (
+                    <form onSubmit={handleAddExpense} className="p-10 bg-white border-2 border-amber-600 rounded-[2.5rem] shadow-xl animate-in slide-in-from-top-4 duration-300 space-y-8">
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                        <div className="space-y-2">
+                          <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Vendor / Supplier</label>
+                          <input required className="w-full border border-gray-200 rounded-2xl px-6 py-4 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. Lites Camera" value={newExpense.vendor} onChange={e => setNewExpense({...newExpense, vendor: e.target.value})} />
+                        </div>
+                        <div className="space-y-2">
+                          <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Description</label>
+                          <input className="w-full border border-gray-200 rounded-2xl px-6 py-4 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. ARRI Alexa Mini LF" value={newExpense.description} onChange={e => setNewExpense({...newExpense, description: e.target.value})} />
+                        </div>
+                        <div className="space-y-2">
+                          <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Amount (€)</label>
+                          <EuropeanNumberInput className="w-full border border-gray-200 rounded-2xl px-6 py-4 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-amber-500" placeholder="0,00" value={newExpense.amount} onChange={val => setNewExpense({...newExpense, amount: val})} />
+                        </div>
+                        <div className="space-y-2">
+                          <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Date</label>
+                          <input type="date" className="w-full border border-gray-200 rounded-2xl px-6 py-4 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-amber-500" value={newExpense.date} onChange={e => setNewExpense({...newExpense, date: e.target.value})} />
+                        </div>
+                        <div className="space-y-2">
+                          <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Link to Budget Line</label>
+                          <select className="w-full border border-gray-200 rounded-2xl px-6 py-4 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-amber-500 bg-white uppercase" value={newExpense.budgetLineId} onChange={e => setNewExpense({...newExpense, budgetLineId: e.target.value})}>
+                            <option value="">General Project Expense (Unlinked)</option>
+                            {selectedProject.budgetLines.map(line => (
+                              <option key={line.id} value={line.id}>{line.category}: {line.name}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                      <div className="flex justify-end pt-4">
+                        <button type="submit" className="bg-amber-600 text-white px-12 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] shadow-lg hover:bg-amber-700 transition">Record Expense</button>
+                      </div>
+                    </form>
+                  )}
+
+                  {/* Financial List */}
+                  <div className="space-y-12">
+                    {/* Personnel Budget Line (Virtual - Unallocated) */}
+                    {(selectedProject.positions || []).some(pos => !pos.budgetLineId) && (
+                    <div className="space-y-6">
+                      <h5 className="flex items-center gap-3 text-xs font-black text-amber-900 uppercase tracking-[0.3em] border-l-4 border-amber-600 pl-4 ml-2 bg-amber-50/50 py-2 rounded-r-xl">General/Unallocated Personnel</h5>
+                      <div className="ml-6 border-l border-gray-100 pl-6">
+                        <div className="p-8 bg-white border border-gray-100 rounded-[2.5rem] shadow-sm">
+                          <div className="flex justify-between items-center mb-6 pb-6 border-b border-gray-50">
+                            <div className="space-y-1">
+                              <h4 className="text-sm font-black text-gray-900 uppercase tracking-widest">Crew & Professional Fees</h4>
+                              <p className="text-[10px] text-gray-400 font-bold uppercase tracking-tight">Personnel not assigned to a specific budget line.</p>
+                            </div>
+                            <div className="text-right">
+                              <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1">Incurred Cost</span>
+                              <span className="text-xl font-black text-amber-600">
+                                €{(selectedProject.positions || [])
+                                  .filter(pos => !pos.budgetLineId)
+                                  .reduce((acc, pos) => acc + (pos.bookings || []).reduce((bAcc, b) => bAcc + calculateBookingTotal(b), 0), 0)
+                                  .toLocaleString('de-DE', { minimumFractionDigits: 2 })}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="space-y-4">
+                            {(selectedProject.positions || []).filter(pos => !pos.budgetLineId).map(pos => {
+                              const posTotal = (pos.bookings || []).reduce((acc, b) => acc + calculateBookingTotal(b), 0);
+                              if (posTotal === 0) return null;
+                              return (
+                                <div key={pos.id} className="flex justify-between items-center text-[10px] font-bold uppercase tracking-tight text-gray-500">
+                                  <span>{pos.role}</span>
+                                  <span className="font-black text-gray-900">€{posTotal.toLocaleString('de-DE', { minimumFractionDigits: 2 })}</span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    )}
+
+                    {/* Actual Budget Lines */}
+                    {Object.entries((selectedProject.budgetLines || []).reduce((acc: any, line) => {
+                      const cat = line.category || 'General';
+                      if (!acc[cat]) acc[cat] = [];
+                      acc[cat].push(line);
+                      return acc;
+                    }, {})).map(([category, lines]: [string, any]) => (
+                      <div key={category} className="space-y-6">
+                        <h5 className="flex items-center gap-3 text-xs font-black text-amber-900 uppercase tracking-[0.3em] border-l-4 border-amber-600 pl-4 ml-2 bg-amber-50/50 py-2 rounded-r-xl">{category}</h5>
+                        <div className="space-y-8 ml-6 border-l border-gray-100 pl-6">
+                          {(lines || []).map((line: ProjectBudgetLine) => {
+                            const actualExpensesTotal = (selectedProject.expenses || [])
+                              .filter(exp => exp.budgetLineId !== null && exp.budgetLineId !== undefined && Number(exp.budgetLineId) === Number(line.id))
+                              .reduce((acc, exp) => acc + (exp.amount || 0), 0);
+                            
+                            const actualCrewTotal = (line.positions || [])
+                              .reduce((acc, pos) => acc + (pos.bookings || []).reduce((bAcc, b) => bAcc + calculateBookingTotal(b), 0), 0);
+                            
+                            const actualLineTotal = actualExpensesTotal + actualCrewTotal;
+                            const variance = (line.workCost || 0) - actualLineTotal;
+                            const isEditing = editingBudgetLineId === line.id;
+
+                            return (
+                              <div key={line.id} className="p-8 bg-white border border-gray-100 rounded-[2.5rem] shadow-sm hover:shadow-md transition-shadow group/line">
+                                {isEditing ? (
+                                  <div className="space-y-6">
+                                    <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                                      <div className="space-y-1">
+                                        <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1">Name</label>
+                                        <input className="w-full border border-blue-200 rounded-xl px-4 py-2.5 text-sm font-bold shadow-sm" value={line.name} onChange={e => handleUpdateBudgetLine(line.id, { name: e.target.value })} />
+                                      </div>
+                                      <div className="space-y-1">
+                                        <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1">Work Budget</label>
+                                        <EuropeanNumberInput className="w-full border border-blue-200 rounded-xl px-4 py-2.5 text-sm font-bold shadow-sm" value={line.workCost} onChange={val => handleUpdateBudgetLine(line.id, { workCost: val })} />
+                                      </div>
+                                      {user?.roles?.some(r => ['Admin', 'Accountant'].includes(r)) && (
+                                        <div className="space-y-1">
+                                          <label className="text-[9px] font-black text-amber-600 uppercase tracking-widest ml-1">Estimated Budget</label>
+                                          <EuropeanNumberInput className="w-full border border-amber-200 rounded-xl px-4 py-2.5 text-sm font-black shadow-sm bg-amber-50/30" value={line.estimatedCost} onChange={val => handleUpdateBudgetLine(line.id, { estimatedCost: val })} />
+                                        </div>
+                                      )}
+                                      <div className="flex items-end justify-between gap-4">
+                                        <label className="flex items-center gap-2 cursor-pointer mb-2">
+                                          <input type="checkbox" checked={line.isHidden} onChange={e => handleUpdateBudgetLine(line.id, { isHidden: e.target.checked })} />
+                                          <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Hidden</span>
+                                        </label>
+                                        <button onClick={() => setEditingBudgetLineId(null)} className="bg-blue-600 text-white px-8 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-blue-700 transition shadow-lg">Done</button>
+                                      </div>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div className="flex flex-col space-y-8">
+                                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-gray-50">
+                                      <div className="space-y-2">
+                                        <div className="flex items-center gap-3">
+                                          <h4 className="text-lg font-black text-gray-900 uppercase tracking-tight">{line.name}</h4>
+                                          {line.isHidden && <span className="bg-amber-100 text-amber-600 text-[8px] font-black px-2 py-0.5 rounded uppercase tracking-widest border border-amber-200">Hidden from Producers</span>}
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+                                          <div className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Work Budget: <span className="text-gray-900 font-black ml-1">€{(line.workCost || 0).toLocaleString('de-DE', { minimumFractionDigits: 2 })}</span></div>
+                                          {user?.roles?.some(r => ['Admin', 'Accountant'].includes(r)) && line.estimatedCost && (
+                                            <div className="text-[10px] font-black text-amber-600 uppercase tracking-widest">Est. Budget: <span className="text-amber-900 font-black ml-1">€{line.estimatedCost.toLocaleString('de-DE', { minimumFractionDigits: 2 })}</span></div>
+                                          )}
+                                          <div className="text-[9px] font-bold text-gray-300 uppercase tracking-widest">(Incurred: €{actualExpensesTotal.toLocaleString('de-DE', { minimumFractionDigits: 2 })} Exp + €{actualCrewTotal.toLocaleString('de-DE', { minimumFractionDigits: 2 })} Crew)</div>
+                                        </div>
+                                      </div>
+                                      <div className="flex items-center gap-8">
+                                        <div className="text-right">
+                                          <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1">Incurred</span>
+                                          <span className="text-xl font-black text-gray-900">€{actualLineTotal.toLocaleString('de-DE', { minimumFractionDigits: 2 })}</span>
+                                        </div>
+                                        <div className="text-right">
+                                          <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1">Variance</span>
+                                          <span className={`text-xl font-black ${variance >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                            €{variance.toLocaleString('de-DE', { minimumFractionDigits: 2 })}
+                                          </span>
+                                        </div>
+                                        <div className="flex items-center gap-1 opacity-0 group-hover/line:opacity-100 transition-opacity ml-4">
+                                          <button onClick={() => { setEditingBudgetLineId(line.id); }} className="p-2 text-gray-300 hover:text-blue-500 transition-colors"><Edit3 size={18} /></button>
+                                          <button onClick={() => handleDeleteBudgetLine(line.id)} className="p-2 text-gray-300 hover:text-red-500 transition-colors"><Trash2 size={18} /></button>
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    {/* Associated Expenses List */}
+                                    <div className="space-y-3">
+                                      {(selectedProject.expenses || []).filter(exp => exp.budgetLineId === line.id).length === 0 ? (
+                                        <p className="text-[10px] font-bold text-gray-300 uppercase tracking-widest text-center py-4 bg-gray-50/50 rounded-2xl border-2 border-dashed border-gray-50">No expenses recorded against this line item.</p>
+                                      ) : (
+                                        <div className="grid grid-cols-1 gap-2">
+                                          {(selectedProject.expenses || []).filter(exp => exp.budgetLineId === line.id).map(exp => (
+                                            <div key={exp.id} className="flex justify-between items-center p-4 bg-gray-50/50 rounded-2xl border border-gray-100 hover:bg-white transition-colors group/expense">
+                                              <div className="flex items-center gap-4">
+                                                <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-amber-600 border border-gray-100 shadow-sm"><ShoppingBag size={18} /></div>
+                                                <div>
+                                                  <div className="text-[11px] font-black text-gray-900 uppercase tracking-tight">{exp.vendor}</div>
+                                                  <div className="text-[9px] text-gray-400 font-bold uppercase tracking-tighter">{exp.description || 'No description'} • {new Date(exp.date).toLocaleDateString()}</div>
+                                                </div>
+                                              </div>
+                                              <div className="flex items-center gap-6">
+                                                <div className="text-right">
+                                                  <span className="text-[11px] font-black text-gray-900">€{exp.amount.toLocaleString('de-DE', { minimumFractionDigits: 2 })}</span>
+                                                </div>
+                                                <div className="flex items-center gap-1 opacity-0 group-hover/expense:opacity-100 transition-opacity">
+                                                  <button onClick={() => { setEditingExpenseId(exp.id); setIsAddingExpense(true); setNewExpense({...exp, description: exp.description || '', date: exp.date.split('T')[0], budgetLineId: exp.budgetLineId?.toString() || '', amount: exp.amount.toString()}); }} className="p-1.5 text-gray-300 hover:text-blue-500 transition-colors">
+<Edit3 size={14} /></button>
+                                                  <button onClick={() => handleDeleteExpense(exp.id)} className="p-1.5 text-gray-300 hover:text-red-500 transition-colors"><Trash2 size={14} /></button>
+                                                </div>
+                                              </div>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+
+                    {/* Unlinked Expenses */}
+                    {selectedProject.expenses.filter(exp => !exp.budgetLineId).length > 0 && (
+                      <div className="space-y-6">
+                        <h5 className="flex items-center gap-3 text-xs font-black text-gray-400 uppercase tracking-[0.3em] border-l-4 border-gray-300 pl-4 ml-2 bg-gray-50/50 py-2 rounded-r-xl">General Project Expenses (Unlinked)</h5>
+                        <div className="ml-6 border-l border-gray-100 pl-6 space-y-2">
+                          {selectedProject.expenses.filter(exp => !exp.budgetLineId).map(exp => (
+                            <div key={exp.id} className="flex justify-between items-center p-4 bg-white border border-gray-100 rounded-[2rem] shadow-sm hover:shadow-md transition group/expense">
+                              <div className="flex items-center gap-4">
+                                <div className="w-10 h-10 bg-gray-50 rounded-xl flex items-center justify-center text-gray-400 border border-gray-100 shadow-sm"><Package size={18} /></div>
+                                <div>
+                                  <div className="text-[11px] font-black text-gray-900 uppercase tracking-tight">{exp.vendor}</div>
+                                  <div className="text-[9px] text-gray-400 font-bold uppercase tracking-tighter">{exp.description || 'No description'} • {new Date(exp.date).toLocaleDateString()}</div>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-6">
+                                <div className="text-right">
+                                  <span className="text-[11px] font-black text-gray-900">€{exp.amount.toLocaleString('de-DE', { minimumFractionDigits: 2 })}</span>
+                                </div>
+                                <div className="flex items-center gap-1 opacity-0 group-hover/expense:opacity-100 transition-opacity">
+                                  <button onClick={() => { setEditingExpenseId(exp.id); setIsAddingExpense(true); setNewExpense({...exp, description: exp.description || '', date: exp.date.split('T')[0], budgetLineId: exp.budgetLineId?.toString() || '', amount: exp.amount.toString()}); }} className="p-1.5 text-gray-300 hover:text-blue-500 transition-colors">
+<Edit3 size={14} /></button>
+                                  <button onClick={() => handleDeleteExpense(exp.id)} className="p-1.5 text-gray-300 hover:text-red-500 transition-colors"><Trash2 size={14} /></button>
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
             <div className="p-8 border-t border-gray-100 bg-gray-50/50 flex justify-end gap-4 shrink-0">
               {isEditMode ? <><button onClick={() => setIsEditMode(false)} className="px-8 py-4 text-xs font-black text-gray-400 hover:text-gray-800 transition uppercase tracking-[0.2em]">Discard Changes</button><button onClick={handleUpdateProject} className="px-12 py-4 bg-blue-600 text-white rounded-2xl font-black uppercase text-xs tracking-[0.2em] shadow-xl shadow-blue-100 hover:bg-blue-700 transition-all hover:-translate-y-0.5"><Save size={18} /> Update Project File</button></> : <button onClick={() => setIsDetailsOpen(false)} className="px-12 py-4 bg-gray-900 text-white rounded-2xl font-black uppercase text-xs tracking-[0.2em] shadow-xl shadow-gray-200 hover:bg-black transition-all hover:-translate-y-0.5">Close Detail View</button>}
@@ -2020,7 +2563,43 @@ const ProjectDashboard: React.FC = () => {
 
       {isModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-[3rem] shadow-2xl w-full max-w-md p-10 border border-white/20 animate-in zoom-in-95 duration-300"><div className="flex justify-between items-center mb-10"><h3 className="text-2xl font-black text-gray-900 uppercase tracking-tighter border-l-8 border-blue-600 pl-5">New Production</h3><button onClick={() => setIsModalOpen(false)} className="text-gray-300 hover:text-gray-600 transition-colors"><X size={28} /></button></div><form onSubmit={handleCreateProject} className="space-y-6"><div className="space-y-2"><label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Project Identifier</label><input required placeholder="E.G. SUMMER MUSIC FESTIVAL" className="w-full border-none bg-gray-50 rounded-2xl px-6 py-4 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition shadow-inner font-bold uppercase tracking-tight shadow-sm" value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} /></div><div className="space-y-2"><label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Operating Location</label><LocationInput value={formData.location} onChange={(val) => setFormData({...formData, location: val})} placeholder="STUDIO, CITY OR VENUE" className="w-full border-none bg-gray-50 rounded-2xl px-6 py-4 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition shadow-inner font-bold shadow-sm" /></div><div className="space-y-2"><label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Mission Scope</label><textarea placeholder="DESCRIBE THE PRODUCTION REQUIREMENTS..." className="w-full border-none bg-gray-50 rounded-2xl px-6 py-4 text-sm resize-none outline-none focus:ring-2 focus:ring-blue-500 transition shadow-inner h-32 leading-relaxed shadow-sm font-medium" value={formData.description} onChange={(e) => setFormData({...formData, description: e.target.value})} /></div><div className="flex gap-4 pt-4"><button type="button" onClick={() => setIsModalOpen(false)} className="flex-1 text-gray-400 font-black uppercase text-[10px] tracking-[0.2em] hover:text-gray-800 transition">Cancel</button><button type="submit" className="flex-1 bg-blue-600 text-white py-4 rounded-[2rem] font-black uppercase text-[10px] tracking-[0.2em] shadow-xl shadow-blue-100 hover:bg-blue-700 transition">Create Record</button></div></form></div>
+          <div className="bg-white rounded-[3rem] shadow-2xl w-full max-w-md p-10 border border-white/20 animate-in zoom-in-95 duration-300">
+            <div className="flex justify-between items-center mb-10">
+              <h3 className="text-2xl font-black text-gray-900 uppercase tracking-tighter border-l-8 border-blue-600 pl-5">New Production</h3>
+              <button onClick={() => setIsModalOpen(false)} className="text-gray-300 hover:text-gray-600 transition-colors"><X size={28} /></button>
+            </div>
+            <form onSubmit={handleCreateProject} className="space-y-6">
+              <div className="space-y-2">
+                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Project Identifier</label>
+                <input required placeholder="E.G. SUMMER MUSIC FESTIVAL" className="w-full border-none bg-gray-50 rounded-2xl px-6 py-4 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition shadow-inner font-bold uppercase tracking-tight shadow-sm" value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} />
+              </div>
+              <div className="grid grid-cols-1 gap-4">
+                <div className="space-y-2">
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Client Entity</label>
+                  <select 
+                    className="w-full border-none bg-gray-50 rounded-2xl px-6 py-4 text-xs outline-none focus:ring-2 focus:ring-blue-500 transition shadow-inner font-bold uppercase"
+                    value={formData.clientId}
+                    onChange={(e) => setFormData({...formData, clientId: e.target.value})}
+                  >
+                    <option value="">No Client Linked</option>
+                    {(allCompanies || []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Operating Location</label>
+                <LocationInput value={formData.location} onChange={(val) => setFormData({...formData, location: val})} placeholder="STUDIO, CITY OR VENUE" className="w-full border-none bg-gray-50 rounded-2xl px-6 py-4 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition shadow-inner font-bold shadow-sm" />
+              </div>
+              <div className="space-y-2">
+                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Mission Scope</label>
+                <textarea placeholder="DESCRIBE THE PRODUCTION REQUIREMENTS..." className="w-full border-none bg-gray-50 rounded-2xl px-6 py-4 text-sm resize-none outline-none focus:ring-2 focus:ring-blue-500 transition shadow-inner h-32 leading-relaxed shadow-sm font-medium" value={formData.description} onChange={(e) => setFormData({...formData, description: e.target.value})} />
+              </div>
+              <div className="flex gap-4 pt-4">
+                <button type="button" onClick={() => setIsModalOpen(false)} className="flex-1 px-8 py-4 text-xs font-black text-gray-400 hover:text-gray-600 transition uppercase tracking-widest">Cancel</button>
+                <button type="submit" className="flex-1 bg-gray-900 text-white rounded-2xl py-4 font-black uppercase text-xs tracking-[0.2em] shadow-xl shadow-gray-200 hover:bg-black transition-all hover:-translate-y-0.5">Initialize File</button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 

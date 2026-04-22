@@ -65,7 +65,7 @@ const AutocompleteInput: React.FC<{
   const [value, setValue] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const filtered = suggestions.filter(s => s.toLowerCase().includes(value.toLowerCase()) && value.length > 0);
+  const filtered = (suggestions || []).filter(s => s.toLowerCase().includes(value.toLowerCase()) && value.length > 0);
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => { if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) setIsOpen(false); };
@@ -126,7 +126,7 @@ const EuropeanNumberInput: React.FC<{
 
 const CrewList: React.FC = () => {
   const { user } = useAuth();
-  const hasSensitiveAccess = user?.roles?.some(r => ['Admin', 'Accountant', 'Producer'].includes(r));
+  const hasSensitiveAccess = user?.roles?.some(r => ['Admin', 'Accountant', 'Producer', 'External Producer'].includes(r));
   const [crew, setCrew] = useState<CrewMember[]>([]);
   const [globalCats, setGlobalCats] = useState<string[]>([]);
   const [globalSkills, setGlobalSkills] = useState<string[]>([]);
@@ -185,8 +185,8 @@ const CrewList: React.FC = () => {
         axios.get('http://localhost:3001/api/companies')
       ]);
       setCrew(crewRes.data);
-      setGlobalCats(catRes.data.map((c: any) => c.name));
-      setGlobalSkills(skillRes.data.map((s: any) => s.name));
+      setGlobalCats((catRes.data || []).map((c: any) => c.name));
+      setGlobalSkills((skillRes.data || []).map((s: any) => s.name));
       setAllCompanies(compRes.data);
     } catch (error) { console.error(error); } finally { setLoading(false); }
   }, [searchTerm, filterType, filterCategory, filterSkill, filterLicense, showArchived]);
@@ -199,12 +199,12 @@ const CrewList: React.FC = () => {
     try {
       const createData = {
         ...formData,
-        emails: formData.emails.filter(e => e.email),
-        phones: formData.phones.filter(p => p.number),
-        addresses: formData.addresses.filter(a => a.street || a.city),
-        socials: formData.socials.filter(s => s.handle),
-        websites: formData.websites.filter(w => w.url),
-        rateCards: formData.rateCards.map(rc => ({
+        emails: (formData.emails || []).filter(e => e.email),
+        phones: (formData.phones || []).filter(p => p.number),
+        addresses: (formData.addresses || []).filter(a => a.street || a.city),
+        socials: (formData.socials || []).filter(s => s.handle),
+        websites: (formData.websites || []).filter(w => w.url),
+        rateCards: (formData.rateCards || []).map(rc => ({
           ...rc,
           rate8hr: parseNum(rc.rate8hr),
           rate10hr: parseNum(rc.rate10hr),
@@ -229,13 +229,13 @@ const CrewList: React.FC = () => {
     try {
       const updateData = {
         ...formData,
-        emails: formData.emails.filter(e => e.email),
-        phones: formData.phones.filter(p => p.number),
-        addresses: formData.addresses.filter(a => a.street || a.city),
-        socials: formData.socials.filter(s => s.handle),
-        websites: formData.websites.filter(w => w.url),
+        emails: (formData.emails || []).filter(e => e.email),
+        phones: (formData.phones || []).filter(p => p.number),
+        addresses: (formData.addresses || []).filter(a => a.street || a.city),
+        socials: (formData.socials || []).filter(s => s.handle),
+        websites: (formData.websites || []).filter(w => w.url),
         companies: formData.companies,
-        rateCards: formData.rateCards.map(rc => ({
+        rateCards: (formData.rateCards || []).map(rc => ({
           ...rc,
           rate8hr: parseNum(rc.rate8hr),
           rate10hr: parseNum(rc.rate10hr),
@@ -251,7 +251,7 @@ const CrewList: React.FC = () => {
       setIsEditMode(false);
       fetchCrew();
       const res = await axios.get('http://localhost:3001/api/crew');
-      const updated = res.data.find((m: any) => m.id === selectedMember.id);
+      const updated = (res.data || []).find((m: any) => m.id === selectedMember.id);
       if (updated) openDetails(updated);
     } catch (error) { alert('Update failed.'); }
   };
@@ -261,15 +261,19 @@ const CrewList: React.FC = () => {
     setFormData({
       firstName: member.firstName, middleName: member.middleName || '', lastName: member.lastName, displayName: member.displayName || '', pronouns: member.pronouns || '',
       birthday: member.birthday ? member.birthday.split('T')[0] : '', type: member.type,
-      emails: member.emails.length > 0 ? member.emails.map(e => ({ label: e.label, email: e.email })) : [{ label: 'Work', email: '' }],
-      phones: member.phones.length > 0 ? member.phones.map(p => ({ label: p.label, number: p.number })) : [{ label: 'Mobile', number: '' }],
-      addresses: member.addresses.length > 0 ? member.addresses.map(a => ({ label: a.label, street: a.street, city: a.city, postalCode: a.postalCode, country: a.country, isHomebase: a.isHomebase })) : [{ label: 'Home', street: '', city: '', postalCode: '', country: 'Belgium', isHomebase: true }],
-      socials: member.socials.length > 0 ? member.socials.map(s => ({ platform: s.platform, handle: s.handle, url: s.url })) : [{ platform: 'Instagram', handle: '' }],
-      websites: member.websites.length > 0 ? member.websites.map(w => ({ label: w.label, url: w.url })) : [{ label: 'Portfolio', url: '' }],
-      note: member.note || '', categories: member.categories.map(c => c.name), skills: member.skills.map(s => s.name),
+      emails: (member.emails || []).length > 0 ? (member.emails || []).map(e => ({ label: e.label, email: e.email })) : [{ label: 'Work', email: '' }],
+      phones: (member.phones || []).length > 0 ? (member.phones || []).map(p => ({ label: p.label, number: p.number })) : [{ label: 'Mobile', number: '' }],
+      addresses: (member.addresses || []).length > 0 ? (member.addresses || []).map(a => ({ label: a.label, street: a.street, city: a.city, postalCode: a.postalCode, country: a.country, isHomebase: a.isHomebase })) : [{ label: 'Home', street: '', city: '', postalCode: '', country: 'Belgium', isHomebase: true }],
+      socials: (member.socials || []).length > 0 ? (member.socials || []).map(s => ({ platform: s.platform, handle: s.handle, url: s.url })) : [{ platform: 'Instagram', handle: '' }],
+      websites: (member.websites || []).length > 0 ? (member.websites || []).map(w => ({ label: w.label, url: w.url })) : [{ label: 'Portfolio', url: '' }],
+      note: member.note || '', 
+      categories: (member.categories || []).map(c => c.name), 
+      skills: (member.skills || []).map(s => s.name),
       companies: (member as any).companies?.map((c: any) => c.id) || [],
       rating: member.rating || 0,
-      passportNumber: member.passportNumber || '', idNumber: member.idNumber || '', licensePlate: member.licensePlate || '', driversLicense: member.driversLicense || [], dietary: member.dietary || '', clothingSize: member.clothingSize || '',
+      passportNumber: member.passportNumber || '', idNumber: member.idNumber || '', licensePlate: member.licensePlate || '', 
+      driversLicense: member.driversLicense || [], 
+      dietary: member.dietary || '', clothingSize: member.clothingSize || '',
       rateCards: member.rateCards || []
     });
     setIsDetailsOpen(true);
@@ -279,7 +283,7 @@ const CrewList: React.FC = () => {
 
   const addItem = (field: 'emails' | 'phones' | 'addresses' | 'socials' | 'websites') => {
     const templates: any = { emails: { label: 'Work', email: '' }, phones: { label: 'Mobile', number: '' }, addresses: { label: 'Office', street: '', city: '', postalCode: '', country: 'Belgium', isHomebase: false }, socials: { platform: 'LinkedIn', handle: '' }, websites: { label: 'Company', url: '' } };
-    setFormData({ ...formData, [field]: [...(formData[field] as any), templates[field]] });
+    setFormData({ ...formData, [field]: [...((formData[field] as any) || []), templates[field]] });
   };
 
   const addRateCard = () => {
@@ -289,28 +293,28 @@ const CrewList: React.FC = () => {
       travelDayRate: 0, buyoutRate: 0, mileageRate: 0.5,
       validFrom: '', validUntil: ''
     };
-    setFormData({ ...formData, rateCards: [...formData.rateCards, newRC] });
+    setFormData({ ...formData, rateCards: [...(formData.rateCards || []), newRC] });
   };
 
   const updateRateCard = (index: number, field: keyof RateCard, value: any) => {
-    const newRCs = [...formData.rateCards];
+    const newRCs = [...(formData.rateCards || [])];
     newRCs[index] = { ...newRCs[index], [field]: value };
     setFormData({ ...formData, rateCards: newRCs });
   };
 
   const removeRateCard = (index: number) => {
-    setFormData({ ...formData, rateCards: formData.rateCards.filter((_, i) => i !== index) });
+    setFormData({ ...formData, rateCards: (formData.rateCards || []).filter((_, i) => i !== index) });
   };
 
   const updateItem = (field: string, index: number, subfield: string, value: any) => {
-    const list = [...(formData as any)[field]];
+    const list = [...((formData as any)[field] || [])];
     if (subfield === 'isHomebase' && value === true) list.forEach((a: any) => a.isHomebase = false);
     list[index][subfield] = value;
     setFormData({ ...formData, [field]: list });
   };
 
   const removeItem = (field: string, index: number) => {
-    const list = [...(formData as any)[field]];
+    const list = [...((formData as any)[field] || [])];
     list.splice(index, 1);
     const initialItem = (initialFormState as any)[field][0];
     setFormData({ ...formData, [field]: list.length > 0 ? list : [initialItem] });
@@ -365,12 +369,12 @@ const CrewList: React.FC = () => {
 
           <select className="text-sm bg-white border border-gray-200 rounded-lg px-3 py-2 shadow-sm outline-none font-bold text-gray-700" value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)}>
             <option value="All">All Categories</option>
-            {globalCats.map(c => <option key={c} value={c}>{c}</option>)}
+            {(globalCats || []).map(c => <option key={c} value={c}>{c}</option>)}
           </select>
 
           <select className="text-sm bg-white border border-gray-200 rounded-lg px-3 py-2 shadow-sm outline-none font-bold text-gray-700" value={filterSkill} onChange={(e) => setFilterSkill(e.target.value)}>
             <option value="All">All Skills</option>
-            {globalSkills.map(s => <option key={s} value={s}>{s}</option>)}
+            {(globalSkills || []).map(s => <option key={s} value={s}>{s}</option>)}
           </select>
 
           <select className="text-sm bg-white border border-gray-200 rounded-lg px-3 py-2 shadow-sm outline-none font-bold text-gray-700" value={filterLicense} onChange={(e) => setFilterLicense(e.target.value)}>
@@ -393,7 +397,7 @@ const CrewList: React.FC = () => {
           {paginatedCrew.map((member) => (
             <div key={member.id} onClick={() => openDetails(member)} className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 hover:shadow-xl transition-all cursor-pointer group flex flex-col">
               <div className="flex justify-between items-start mb-4">
-                <div className="w-12 h-12 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600 font-bold text-lg">{member.firstName[0]}{member.lastName[0]}</div>
+                <div className="w-12 h-12 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600 font-bold text-lg">{(member.firstName || '')[0]}{(member.lastName || '')[0]}</div>
                 <div className="flex flex-col items-end gap-1">
                   <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase ${member.type === 'INTERNAL' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>{member.type.replace('_', ' ')}</span>
                   <div className="flex gap-0.5">
@@ -404,22 +408,22 @@ const CrewList: React.FC = () => {
                 </div>
               </div>
               <h3 className="text-lg font-bold text-gray-900 mb-1 group-hover:text-blue-600 transition-colors line-clamp-1">{member.displayName || `${member.firstName} ${member.lastName}`}</h3>
-              <div className="space-y-1 mb-4 text-[10px] text-gray-400 font-medium italic">{member.pronouns && <span>{member.pronouns}</span>}{member.addresses.find(a => a.isHomebase) && <div className="flex items-center gap-1"><MapPin size={10} className="text-red-300" /> {member.addresses.find(a => a.isHomebase)?.city}</div>}</div>
+              <div className="space-y-1 mb-4 text-[10px] text-gray-400 font-medium italic">{member.pronouns && <span>{member.pronouns}</span>}{(member.addresses || []).find(a => a.isHomebase) && <div className="flex items-center gap-1"><MapPin size={10} className="text-red-300" /> {(member.addresses || []).find(a => a.isHomebase)?.city}</div>}</div>
               
               <div className="space-y-2 mb-6 flex-1 text-xs text-gray-500">
-                {member.emails[0] && <div className="flex items-center gap-2"><Mail size={12} className="text-gray-300" /><span className="truncate">{member.emails[0].email}</span></div>}
-                {member.phones[0] && <div className="flex items-center gap-2"><Phone size={12} className="text-gray-300" /><span>{member.phones[0].number}</span></div>}
+                {(member.emails || [])[0] && <div className="flex items-center gap-2"><Mail size={12} className="text-gray-300" /><span className="truncate">{(member.emails || [])[0].email}</span></div>}
+                {(member.phones || [])[0] && <div className="flex items-center gap-2"><Phone size={12} className="text-gray-300" /><span>{(member.phones || [])[0].number}</span></div>}
 
                 <div className="flex flex-wrap gap-1 pt-3 mt-3 border-t border-gray-50">
-                  {member.categories.map(c => <span key={c.id} className="bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded text-[8px] font-black uppercase">{c.name}</span>)}
-                  {member.skills.map(s => <span key={s.id} className="bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded text-[8px] font-black uppercase">{s.name}</span>)}
+                  {(member.categories || []).map(c => <span key={c.id} className="bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded text-[8px] font-black uppercase">{c.name}</span>)}
+                  {(member.skills || []).map(s => <span key={s.id} className="bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded text-[8px] font-black uppercase">{s.name}</span>)}
                 </div>
 
                 <div className="flex flex-wrap gap-x-4 gap-y-2 pt-3 mt-1">
-                  {member.driversLicense.length > 0 && (
+                  {(member.driversLicense || []).length > 0 && (
                     <div className="flex items-center gap-1.5" title="Drivers License">
                       <IdCard size={12} className="text-blue-400" />
-                      <span className="text-[10px] font-bold text-gray-600">{member.driversLicense.join(', ')}</span>
+                      <span className="text-[10px] font-bold text-gray-600">{(member.driversLicense || []).join(', ')}</span>
                     </div>
                   )}
                 </div>
@@ -465,13 +469,13 @@ const CrewList: React.FC = () => {
                   </td>
                   <td className="px-6 py-4">
                     <div className="flex flex-wrap gap-1">
-                      {member.categories.map(c => <span key={c.id} className="bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded text-[8px] font-black uppercase">{c.name}</span>)}
-                      {member.skills.map(s => <span key={s.id} className="bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded text-[8px] font-black uppercase">{s.name}</span>)}
+                      {(member.categories || []).map(c => <span key={c.id} className="bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded text-[8px] font-black uppercase">{c.name}</span>)}
+                      {(member.skills || []).map(s => <span key={s.id} className="bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded text-[8px] font-black uppercase">{s.name}</span>)}
                     </div>
                   </td>
                   <td className="px-6 py-4">
-                    <div className="text-[11px] font-medium text-gray-600">{member.emails[0]?.email}</div>
-                    <div className="text-[11px] font-medium text-gray-400">{member.phones[0]?.number}</div>
+                    <div className="text-[11px] font-medium text-gray-600">{(member.emails || [])[0]?.email}</div>
+                    <div className="text-[11px] font-medium text-gray-400">{(member.phones || [])[0]?.number}</div>
                   </td>
                   <td className="px-6 py-4 text-right text-[10px] font-mono font-bold text-gray-400">
                     {new Date(member.createdAt).toLocaleDateString()}
@@ -510,7 +514,7 @@ const CrewList: React.FC = () => {
           <div className="bg-white rounded-3xl shadow-2xl w-full max-w-5xl overflow-hidden max-h-[95vh] flex flex-col animate-in zoom-in-95 duration-200">
             <div className="p-8 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
               <div className="flex items-center gap-5">
-                <div className="w-16 h-16 bg-blue-600 rounded-2xl flex items-center justify-center text-white font-bold text-2xl shadow-lg">{formData.firstName[0]}{formData.lastName[0]}</div>
+                <div className="w-16 h-16 bg-blue-600 rounded-2xl flex items-center justify-center text-white font-bold text-2xl shadow-lg">{(formData.firstName || '')[0]}{(formData.lastName || '')[0]}</div>
                 <div>
                   {isEditMode ? (
                     <div className="space-y-2">
@@ -642,7 +646,7 @@ const CrewList: React.FC = () => {
                           {isEditMode && <button onClick={() => addItem('addresses')} className="text-[9px] font-black text-blue-600 uppercase hover:underline">+ Add New</button>}
                         </div>
                         <div className="grid grid-cols-1 gap-4">
-                          {formData.addresses.map((addr, i) => (
+                          {(formData.addresses || []).map((addr, i) => (
                             <div key={i} className={`p-6 rounded-[2rem] border transition ${addr.isHomebase ? 'bg-blue-50/30 border-blue-200 shadow-inner' : 'bg-white border-gray-100 shadow-sm'}`}>
                               {isEditMode ? (
                                 <div className="space-y-4">
@@ -684,7 +688,7 @@ const CrewList: React.FC = () => {
                             {isEditMode && <button onClick={() => addItem('socials')} className="text-[9px] font-black text-blue-600 uppercase hover:underline">+ New</button>}
                           </div>
                           <div className="space-y-3">
-                            {formData.socials.map((s, i) => (
+                            {(formData.socials || []).map((s, i) => (
                               <div key={i} className="flex gap-2">
                                 {isEditMode ? (
                                   <div className="flex gap-2 w-full bg-gray-50 p-2 rounded-xl border border-gray-100">
@@ -703,7 +707,7 @@ const CrewList: React.FC = () => {
                             {isEditMode && <button onClick={() => addItem('websites')} className="text-[9px] font-black text-blue-600 uppercase hover:underline">+ New</button>}
                           </div>
                           <div className="space-y-3">
-                            {formData.websites.map((w, i) => (
+                            {(formData.websites || []).map((w, i) => (
                               <div key={i} className="flex gap-2">
                                 {isEditMode ? (
                                   <div className="flex gap-2 w-full bg-gray-50 p-2 rounded-xl border border-gray-100">
@@ -723,7 +727,7 @@ const CrewList: React.FC = () => {
                       <div className="bg-gray-50/50 p-8 rounded-[2.5rem] border border-gray-100 shadow-inner space-y-8">
                         <h4 className="text-xs font-black uppercase tracking-[0.3em] border-b border-gray-200 pb-4 flex items-center gap-3 text-gray-900"><Mail size={16} className="text-blue-600" /> Electronic Mail</h4>
                         <div className="space-y-6">
-                          {formData.emails.map((e, i) => (
+                          {(formData.emails || []).map((e, i) => (
                             <div key={i}>
                               <span className="text-[9px] font-black text-gray-400 block uppercase mb-1 tracking-widest">{isEditMode ? <select className="bg-transparent outline-none" value={e.label} onChange={val => updateItem('emails', i, 'label', val.target.value)}><option>Work</option><option>Private</option><option>Other</option></select> : e.label}</span>
                               {isEditMode ? (
@@ -740,7 +744,7 @@ const CrewList: React.FC = () => {
                         <div className="pt-8 border-t border-gray-200">
                           <h4 className="text-xs font-black uppercase tracking-[0.3em] border-b border-gray-200 pb-4 mb-8 flex items-center gap-3 text-gray-900"><Phone size={16} className="text-blue-600" /> Voice & Telephony</h4>
                           <div className="space-y-6">
-                            {formData.phones.map((p, i) => (
+                            {(formData.phones || []).map((p, i) => (
                               <div key={i}>
                                 <span className="text-[9px] font-black text-gray-400 block uppercase mb-1 tracking-widest">{isEditMode ? <select className="bg-transparent outline-none" value={p.label} onChange={val => updateItem('phones', i, 'label', val.target.value)}><option>Mobile</option><option>Office</option><option>Home</option></select> : p.label}</span>
                                 {isEditMode ? (
@@ -826,16 +830,16 @@ const CrewList: React.FC = () => {
                         <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2"><TagIcon size={12} /> Role Classification</h4>
                         <div className="bg-gray-50/50 p-8 rounded-[2.5rem] border border-gray-100 shadow-inner space-y-4">
                           {isEditMode && (
-                            <AutocompleteInput label="Categories" placeholder="Add category..." suggestions={globalCats} icon={<TagIcon size={12} />} onSelect={(val) => { if(!formData.categories.includes(val)) setFormData({...formData, categories: [...formData.categories, val]}) }} />
+                            <AutocompleteInput label="Categories" placeholder="Add category..." suggestions={globalCats} icon={<TagIcon size={12} />} onSelect={(val) => { if(!(formData.categories || []).includes(val)) setFormData({...formData, categories: [...(formData.categories || []), val]}) }} />
                           )}
                           <div className="flex flex-wrap gap-2 pt-2">
-                            {formData.categories.map(cat => (
+                            {(formData.categories || []).map(cat => (
                               <span key={cat} className="bg-white border border-gray-200 px-4 py-2 rounded-xl text-xs font-black text-gray-700 flex items-center gap-3 shadow-sm uppercase tracking-tight">
                                 {cat}
-                                {isEditMode && <button onClick={() => setFormData({...formData, categories: formData.categories.filter(c => c !== cat)})} className="hover:text-red-500 transition-colors"><X size={14} /></button>}
+                                {isEditMode && <button onClick={() => setFormData({...formData, categories: (formData.categories || []).filter(c => c !== cat)})} className="hover:text-red-500 transition-colors"><X size={14} /></button>}
                               </span>
                             ))}
-                            {formData.categories.length === 0 && <span className="text-gray-300 font-bold uppercase text-[10px] tracking-widest italic py-2">No categories assigned.</span>}
+                            {(formData.categories || []).length === 0 && <span className="text-gray-300 font-bold uppercase text-[10px] tracking-widest italic py-2">No categories assigned.</span>}
                           </div>
                         </div>
                       </div>
@@ -844,16 +848,16 @@ const CrewList: React.FC = () => {
                         <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2"><UserCheck size={12} /> Specialized Skills</h4>
                         <div className="bg-gray-50/50 p-8 rounded-[2.5rem] border border-gray-100 shadow-inner space-y-4">
                           {isEditMode && (
-                            <AutocompleteInput label="Skills" placeholder="Add skill..." suggestions={globalSkills} icon={<UserCheck size={12} />} onSelect={(val) => { if(!formData.skills.includes(val)) setFormData({...formData, skills: [...formData.skills, val]}) }} />
+                            <AutocompleteInput label="Skills" placeholder="Add skill..." suggestions={globalSkills} icon={<UserCheck size={12} />} onSelect={(val) => { if(!(formData.skills || []).includes(val)) setFormData({...formData, skills: [...(formData.skills || []), val]}) }} />
                           )}
                           <div className="flex flex-wrap gap-2 pt-2">
-                            {formData.skills.map(skill => (
+                            {(formData.skills || []).map(skill => (
                               <span key={skill} className="bg-blue-600 text-white px-4 py-2 rounded-xl text-xs font-black flex items-center gap-3 shadow-lg shadow-blue-100 uppercase tracking-tight">
                                 {skill}
-                                {isEditMode && <button onClick={() => setFormData({...formData, skills: formData.skills.filter(s => s !== skill)})} className="hover:text-blue-200 transition-colors"><X size={14} /></button>}
+                                {isEditMode && <button onClick={() => setFormData({...formData, skills: (formData.skills || []).filter(s => s !== skill)})} className="hover:text-blue-200 transition-colors"><X size={14} /></button>}
                               </span>
                             ))}
-                            {formData.skills.length === 0 && <span className="text-gray-300 font-bold uppercase text-[10px] tracking-widest italic py-2">No skills registered.</span>}
+                            {(formData.skills || []).length === 0 && <span className="text-gray-300 font-bold uppercase text-[10px] tracking-widest italic py-2">No skills registered.</span>}
                           </div>
                         </div>
                       </div>
@@ -866,10 +870,10 @@ const CrewList: React.FC = () => {
                         <div className="flex flex-wrap gap-2">
                           {['B', 'BE', 'C', 'CE', 'D'].map(cat => (
                             isEditMode ? (
-                              <button key={cat} onClick={() => setFormData({...formData, driversLicense: formData.driversLicense.includes(cat) ? formData.driversLicense.filter(x => x !== cat) : [...formData.driversLicense, cat]})} className={`w-12 h-12 rounded-xl text-xs font-black border transition-all flex items-center justify-center ${formData.driversLicense.includes(cat) ? 'bg-blue-600 border-blue-600 text-white shadow-lg' : 'bg-white border-gray-200 text-gray-400 hover:border-blue-300'}`}>{cat}</button>
-                            ) : formData.driversLicense.includes(cat) && <span key={cat} className="w-12 h-12 bg-white border-2 border-blue-100 text-blue-600 rounded-xl flex items-center justify-center text-sm font-black shadow-sm">{cat}</span>
+                              <button key={cat} onClick={() => setFormData({...formData, driversLicense: (formData.driversLicense || []).includes(cat) ? (formData.driversLicense || []).filter(x => x !== cat) : [...(formData.driversLicense || []), cat]})} className={`w-12 h-12 rounded-xl text-xs font-black border transition-all flex items-center justify-center ${(formData.driversLicense || []).includes(cat) ? 'bg-blue-600 border-blue-600 text-white shadow-lg' : 'bg-white border-gray-200 text-gray-400 hover:border-blue-300'}`}>{cat}</button>
+                            ) : (formData.driversLicense || []).includes(cat) && <span key={cat} className="w-12 h-12 bg-white border-2 border-blue-100 text-blue-600 rounded-xl flex items-center justify-center text-sm font-black shadow-sm">{cat}</span>
                           ))}
-                          {!isEditMode && formData.driversLicense.length === 0 && <span className="text-gray-300 font-bold uppercase text-[10px] tracking-widest italic py-2">No license data.</span>}
+                          {!isEditMode && (formData.driversLicense || []).length === 0 && <span className="text-gray-300 font-bold uppercase text-[10px] tracking-widest italic py-2">No license data.</span>}
                         </div>
                       </div>
                     </div>
@@ -903,15 +907,15 @@ const CrewList: React.FC = () => {
 
                         {companySearchTerm.length >= 3 ? (
                           <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 max-h-[300px] overflow-y-auto p-2 no-scrollbar animate-in fade-in zoom-in-95 duration-200">
-                            {allCompanies
-                              .filter(comp => comp.name.toLowerCase().includes(companySearchTerm.toLowerCase()) || formData.companies.includes(comp.id))
+                            {(allCompanies || [])
+                              .filter(comp => comp.name.toLowerCase().includes(companySearchTerm.toLowerCase()) || (formData.companies || []).includes(comp.id))
                               .map(comp => (
                                 <button 
-                                  key={comp.id} type="button" onClick={() => setFormData({...formData, companies: formData.companies.includes(comp.id) ? formData.companies.filter(id => id !== comp.id) : [...formData.companies, comp.id]})}
-                                  className={`p-4 rounded-2xl border text-xs font-black uppercase text-left transition-all flex items-center justify-between group ${formData.companies.includes(comp.id) ? 'bg-blue-600 border-blue-600 text-white shadow-xl shadow-blue-100 scale-[1.02]' : 'bg-white border-gray-100 text-gray-400 hover:border-blue-400 hover:text-blue-600'}`}
+                                  key={comp.id} type="button" onClick={() => setFormData({...formData, companies: (formData.companies || []).includes(comp.id) ? (formData.companies || []).filter(id => id !== comp.id) : [...(formData.companies || []), comp.id]})}
+                                  className={`p-4 rounded-2xl border text-xs font-black uppercase text-left transition-all flex items-center justify-between group ${(formData.companies || []).includes(comp.id) ? 'bg-blue-600 border-blue-600 text-white shadow-xl shadow-blue-100 scale-[1.02]' : 'bg-white border-gray-100 text-gray-400 hover:border-blue-400 hover:text-blue-600'}`}
                                 >
                                   <span className="truncate">{comp.name}</span>
-                                  {formData.companies.includes(comp.id) ? <Check size={14} /> : <Plus size={14} className="opacity-0 group-hover:opacity-100" />}
+                                  {(formData.companies || []).includes(comp.id) ? <Check size={14} /> : <Plus size={14} className="opacity-0 group-hover:opacity-100" />}
                                 </button>
                               ))}
                           </div>
@@ -923,12 +927,12 @@ const CrewList: React.FC = () => {
                       </div>
                     ) : (
                       <div className="flex flex-wrap gap-3">
-                        {allCompanies.filter(c => formData.companies.includes(c.id)).map(c => (
+                        {(allCompanies || []).filter(c => (formData.companies || []).includes(c.id)).map(c => (
                           <span key={c.id} className="bg-white text-blue-600 px-5 py-3 rounded-2xl text-xs font-black uppercase border border-blue-100 flex items-center gap-3 shadow-sm hover:shadow-md transition-all">
                             <Building2 size={14} className="text-blue-300" /> {c.name}
                           </span>
                         ))}
-                        {formData.companies.length === 0 && (
+                        {(formData.companies || []).length === 0 && (
                           <div className="w-full py-20 text-center bg-white/50 rounded-[2rem] border-2 border-dashed border-gray-200">
                             <Briefcase size={40} className="mx-auto text-gray-200 mb-4 opacity-50" />
                             <p className="text-[10px] font-black text-gray-300 uppercase tracking-[0.2em]">No corporate affiliations recorded for this profile.</p>
@@ -954,13 +958,13 @@ const CrewList: React.FC = () => {
                   </div>
 
                   <div className="space-y-6">
-                    {formData.rateCards.length === 0 ? (
+                    {(formData.rateCards || []).length === 0 ? (
                       <div className="py-20 text-center bg-gray-50 rounded-[2.5rem] border border-dashed border-gray-200">
                         <DollarSign size={48} className="mx-auto mb-4 text-gray-200" />
                         <h3 className="text-sm font-black text-gray-300 uppercase tracking-widest">No Rate Cards Defined</h3>
                       </div>
                     ) : (
-                      formData.rateCards.map((rc, i) => (
+                      (formData.rateCards || []).map((rc, i) => (
                         <div key={i} className="bg-white border border-gray-100 rounded-[2rem] p-8 shadow-sm hover:shadow-md transition-all relative group/card">
                           {isEditMode && <button onClick={() => removeRateCard(i)} className="absolute top-6 right-6 p-2 text-gray-300 hover:text-red-500 transition-colors"><Trash2 size={16} /></button>}
                           

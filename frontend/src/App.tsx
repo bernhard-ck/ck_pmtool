@@ -6,7 +6,8 @@ import BookingOverview from './components/BookingOverview';
 import Settings from './components/Settings';
 import Lists from './components/Lists';
 import CompanyList from './components/CompanyList';
-import { LayoutDashboard, Users, CalendarRange, Settings as SettingsIcon, List as ListIcon, Building2, LogOut, Loader2, Lock } from 'lucide-react';
+import SalesOverview from './components/SalesOverview';
+import { LayoutDashboard, Users, CalendarRange, Settings as SettingsIcon, List as ListIcon, Building2, LogOut, Loader2, Lock, DollarSign } from 'lucide-react';
 import { useAuth } from './auth/AuthProvider';
 
 const Sidebar = () => {
@@ -18,6 +19,7 @@ const Sidebar = () => {
     { id: 'crew', label: 'Crew Database', path: '/crew', icon: <Users size={20} />, roles: ['Admin', 'Producer', 'External Producer', 'Production Assistant'] },
     { id: 'companies', label: 'Companies', path: '/companies', icon: <Building2 size={20} />, roles: ['Admin', 'Producer', 'Accountant'] },
     { id: 'bookings', label: 'Bookings', path: '/bookings', icon: <CalendarRange size={20} />, roles: ['Admin', 'Producer', 'External Producer', 'Production Assistant'] },
+    { id: 'sales', label: 'Sales', path: '/sales', icon: <DollarSign size={20} />, roles: ['Admin', 'Accountant'] },
     { id: 'lists', label: 'Lists', path: '/lists', icon: <ListIcon size={20} />, roles: ['Admin', 'Producer'] },
     { id: 'settings', label: 'Settings', path: '/settings', icon: <SettingsIcon size={20} />, roles: ['Admin', 'Accountant'] },
   ];
@@ -130,6 +132,7 @@ const App: React.FC = () => {
             <Route path="/crew" element={<CrewList />} />
             <Route path="/companies" element={<CompanyList />} />
             <Route path="/bookings" element={<BookingOverview />} />
+            <Route path="/sales" element={<SalesOverview />} />
             <Route path="/lists" element={<Lists />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />

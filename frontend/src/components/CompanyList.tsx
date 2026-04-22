@@ -68,7 +68,7 @@ const EuropeanNumberInput: React.FC<{
 
 const CompanyList: React.FC = () => {
   const { user } = useAuth();
-  const hasSensitiveAccess = user?.roles?.some(r => ['Admin', 'Accountant', 'Producer'].includes(r));
+  const hasSensitiveAccess = user?.roles?.some(r => ['Admin', 'Accountant', 'Producer', 'External Producer'].includes(r));
   const [companies, setCompanies] = useState<Company[]>([]);
   const [allCrew, setAllCrew] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);

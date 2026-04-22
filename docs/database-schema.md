@@ -1,6 +1,6 @@
 # Database Schema Reference
 
-*Last Updated: 2026-04-20 (Session Summary)*
+*Last Updated: 2026-04-22 (Session Summary)*
 
 This document provides a detailed overview of the PostgreSQL database schema managed by Prisma.
 
@@ -32,6 +32,14 @@ Financial configuration for a booking:
 - `RATE_CARD`: Use a standardized price from a linked rate card.
 - `CUSTOM_DAY`: Manually specified rate per day.
 - `CUSTOM_TOTAL`: Flat fee for the entire booking period.
+
+### `InvoiceStatus` (Logical)
+Managed as string values:
+- `IN_PROGRESS`: Drafting or pending details.
+- `READY`: Verified and ready for issue.
+- `SENT`: Issued to client.
+- `PAID`: Funds received.
+- `HOLD`: Invoicing paused due to dispute or delay.
 
 ---
 
@@ -86,7 +94,7 @@ Database of business partners.
 - `taxId`: International tax identifier.
 - `taxIdRegion`: (EU, US, TH, BR).
 - `notes`: Internal corporate intelligence.
-- **Relations**: Many-to-many link to `CrewMember` (representation/employment grouping).
+- **Relations**: Many-to-many link to `CrewMember` (representation/employment grouping) and **Projects** (as the client).
 
 #### `CompanyContact`
 Specific administrative contacts (e.g., Billing, Management).
@@ -104,7 +112,34 @@ Main production entity.
 - `location`: Primary shoot location.
 - `startDate`, `endDate`: Operational window.
 - `tags`: Categorization tags.
-- **Relations**: Linked to positions, dates (phases), needs, links, exports, and debriefs.
+- `clientId`: Link to a `Company` (Client).
+- `salesBudget`: Manual commercial target budget for invoicing.
+- **Relations**: Linked to positions, dates (phases), needs, links, exports, debriefs, **budgetLines**, **expenses**, and **invoices**.
+
+#### `ProjectBudgetLine`
+Multi-tiered categorization for financial planning.
+- `category`: Financial group (e.g. "Equipment", "Logistics").
+- `name`: Line item name (e.g. "Camera Rental").
+- `estimatedCost`: Internal total estimated cost (Admin/Accountant only).
+- `workCost`: Working budget allocated to production (Producers).
+- `isHidden`: Toggle to hide line item from non-admin roles.
+- **Relations**: Links multiple **Expenses** and **Positions** to a budget category.
+
+#### `ProjectExpense`
+Actual non-personnel costs incurred.
+- `vendor`: Supplier name.
+- `description`: Detail of purchase.
+- `amount`: Financial value.
+- `date`: Date of expense.
+- `budgetLineId`: Link to a `ProjectBudgetLine` for variance tracking.
+
+#### `Invoice`
+Tracking for client billing and purchase orders.
+- `amount`: Value to be billed.
+- `status`: (In Progress, Ready, Sent, Paid, Hold).
+- `poNumber`: Unique Purchase Order identifier for this specific invoice.
+- `description`: Label (e.g. "50% Advance Payment").
+- `date`: Intended or actual invoice date.
 
 #### `ProjectLink`
 External resource tracking.
@@ -122,6 +157,7 @@ Versioned snapshots of project requirements.
 - `role`: Skill-mapped role name.
 - `quantity`: Number of people needed for this role.
 - `startDate`, `endDate`: Role-specific engagement window (may differ from project).
+- `budgetLineId`: Optional link to a `ProjectBudgetLine` to aggregate personnel costs.
 
 #### `Booking` (Allocation & Budgeting)
 - `status`: `BookingStatus` enum.

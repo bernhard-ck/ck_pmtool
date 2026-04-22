@@ -226,14 +226,37 @@ app.post('/api/settings/:type/merge', async (req: Request, res: Response) => {
 });
 
 // --- RBAC Helpers ---
-const SENSITIVE_ROLES = ['Admin', 'Accountant', 'Producer'];
+const SENSITIVE_ROLES = ['Admin', 'Accountant', 'Producer', 'External Producer'];
 
 const hasSensitiveAccess = (req: Request) => {
   return req.user?.roles?.some(role => SENSITIVE_ROLES.includes(role)) || false;
 };
 
 const maskCrewMember = (member: any, hasAccess: boolean) => {
-  if (hasAccess) return member;
+  if (hasAccess) return {
+    id: member.id,
+    firstName: member.firstName,
+    lastName: member.lastName,
+    displayName: member.displayName,
+    middleName: member.middleName,
+    pronouns: member.pronouns,
+    type: member.type,
+    emails: member.emails,
+    phones: member.phones,
+    rateCards: member.rateCards,
+    addresses: member.addresses,
+    socials: member.socials,
+    categories: member.categories,
+    skills: member.skills,
+    passportNumber: member.passportNumber,
+    idNumber: member.idNumber,
+    birthday: member.birthday,
+    note: member.note,
+    dietary: member.dietary,
+    clothingSize: member.clothingSize,
+    documents: member.documents,
+    rating: member.rating
+  };
   const masked = { ...member };
   delete masked.rateCards;
   delete masked.rating;
@@ -248,15 +271,60 @@ const maskCrewMember = (member: any, hasAccess: boolean) => {
 };
 
 const maskCompany = (company: any, hasAccess: boolean) => {
-  if (hasAccess) return company;
-  const masked = { ...company };
-  delete masked.rating;
-  delete masked.notes;
-  return masked;
+  if (hasAccess) return {
+    id: company.id,
+    name: company.name,
+    type: company.type,
+    addressStreet: company.addressStreet,
+    addressCity: company.addressCity,
+    addressZip: company.addressZip,
+    addressCountry: company.addressCountry,
+    phone: company.phone,
+    email: company.email,
+    website: company.website,
+    instagram: company.instagram,
+    linkedin: company.linkedin,
+    taxId: company.taxId,
+    taxIdRegion: company.taxIdRegion,
+    notes: company.notes,
+    archived: company.archived,
+    rating: company.rating,
+    contacts: company.contacts,
+    crewMembers: company.crewMembers
+  };
+  return {
+    id: company.id,
+    name: company.name,
+    type: company.type,
+    addressStreet: company.addressStreet,
+    addressCity: company.addressCity,
+    addressZip: company.addressZip,
+    addressCountry: company.addressCountry,
+    website: company.website,
+    instagram: company.instagram,
+    linkedin: company.linkedin,
+    archived: company.archived
+    // phone, email, taxId, notes, rating, contacts, crewMembers omitted
+  };
 };
 
 const maskBooking = (booking: any, hasAccess: boolean) => {
-  if (hasAccess) return booking;
+  if (hasAccess) return {
+    id: booking.id,
+    status: booking.status,
+    startDate: booking.startDate,
+    endDate: booking.endDate,
+    notes: booking.notes,
+    rateType: booking.rateType,
+    rateCardId: booking.rateCardId,
+    selectedRate: booking.selectedRate,
+    customRate: booking.customRate,
+    totalKm: booking.totalKm,
+    mileageExpenses: booking.mileageExpenses,
+    mealExpenses: booking.mealExpenses,
+    otherExpenses: booking.otherExpenses,
+    rateCard: booking.rateCard
+  };
   const masked = { ...booking };
   delete masked.rateType;
   delete masked.rateCardId;
@@ -268,6 +336,56 @@ const maskBooking = (booking: any, hasAccess: boolean) => {
   delete masked.mealExpenses;
   delete masked.otherExpenses;
   return masked;
+};
+
+const maskBudgetLine = (line: any, roles: string[]) => {
+  const isAdminOrAccountant = roles.some(r => ['Admin', 'Accountant'].includes(r));
+  const isProducer = roles.some(r => ['Producer', 'External Producer'].includes(r));
+
+  if (isAdminOrAccountant) return {
+    id: line.id,
+    name: line.name,
+    category: line.category,
+    estimatedCost: line.estimatedCost,
+    workCost: line.workCost,
+    isHidden: line.isHidden
+  };
+  if (isProducer) {
+    if (line.isHidden) return null;
+    return {
+      id: line.id,
+      name: line.name,
+      category: line.category,
+      workCost: line.workCost
+      // estimatedCost and isHidden omitted
+    };
+  }
+  return null; // Assistant and Crew see nothing
+};
+
+const maskExpense = (expense: any, hasAccess: boolean) => {
+  if (hasAccess) return {
+    id: expense.id,
+    vendor: expense.vendor,
+    description: expense.description,
+    amount: expense.amount,
+    date: expense.date,
+    budgetLineId: expense.budgetLineId
+  };
+  return null; // For now, only sensitive roles see expenses
+};
+
+const maskInvoice = (invoice: any, hasAccess: boolean) => {
+  if (hasAccess) return {
+    id: invoice.id,
+    projectId: invoice.projectId,
+    amount: invoice.amount,
+    status: invoice.status,
+    poNumber: invoice.poNumber,
+    description: invoice.description,
+    date: invoice.date
+  };
+  return null;
 };
 
 // --- Crew Members Routes ---
@@ -673,22 +791,63 @@ app.get('/api/projects', async (req: Request, res: Response) => {
         positions: { include: { bookings: { include: { rateCard: true, crewMember: { include: { emails: true, phones: true, rateCards: true } } } } } },
         projectDates: true,
         needs: true,
-        debriefs: true
+        debriefs: true,
+        budgetLines: { include: { expenses: true, positions: { include: { bookings: true } } } },
+        expenses: true,
+        client: true,
+        invoices: true
       },
       orderBy: { createdAt: 'desc' }
     });
 
     const hasAccess = hasSensitiveAccess(req);
-    const maskedProjects = projects.map(project => ({
-      ...project,
-      positions: project.positions.map(pos => ({
-        ...pos,
-        bookings: pos.bookings.map(booking => ({
-          ...maskBooking(booking, hasAccess),
-          crewMember: booking.crewMember ? maskCrewMember(booking.crewMember, hasAccess) : null
-        }))
-      }))
-    }));
+    const roles = req.user?.roles || [];
+    const maskedProjects = projects.map(project => {
+      return {
+        id: project.id,
+        name: project.name,
+        description: project.description,
+        status: project.status,
+        location: project.location,
+        startDate: project.startDate,
+        endDate: project.endDate,
+        archived: project.archived,
+        tags: project.tags || [],
+        projectDates: project.projectDates || [],
+        clientId: project.clientId,
+        client: project.client ? maskCompany(project.client, hasAccess) : null,
+        salesBudget: project.salesBudget,
+        invoices: (project.invoices || []).map(inv => maskInvoice(inv, hasAccess)).filter(Boolean),
+        positions: (project.positions || []).map(pos => ({
+          id: pos.id,
+          role: pos.role,
+          quantity: pos.quantity,
+          startDate: pos.startDate,
+          endDate: pos.endDate,
+          bookings: (pos.bookings || []).map(booking => {
+            const masked = maskBooking(booking, hasAccess);
+            if (hasAccess) {
+              return {
+                ...masked,
+                crewMember: booking.crewMember ? maskCrewMember(booking.crewMember, hasAccess) : null
+              };
+            }
+            return masked;
+          })
+        })),
+        budgetLines: (project.budgetLines || [])
+          .map(line => {
+            const masked = maskBudgetLine(line, roles);
+            if (!masked) return null;
+            return {
+              ...masked,
+              expenses: (line.expenses || []).map(exp => maskExpense(exp, hasAccess)).filter(Boolean)
+            };
+          })
+          .filter(l => l !== null),
+        expenses: (project.expenses || []).map(exp => maskExpense(exp, hasAccess)).filter(Boolean)
+      };
+    });
 
     res.json(maskedProjects);
   } catch (error) {
@@ -699,43 +858,147 @@ app.get('/api/projects', async (req: Request, res: Response) => {
 
 app.get('/api/projects/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
+  const projectId = parseInt(id);
+  if (isNaN(projectId)) return res.status(400).json({ error: 'Invalid ID format' });
+
+  console.log(`FETCHING PROJECT ID: ${projectId}`);
   try {
     const project = await prisma.project.findUnique({
-      where: { id: parseInt(id) },
+      where: { id: projectId },
       include: {
         positions: { include: { bookings: { include: { rateCard: true, crewMember: { include: { emails: true, phones: true, rateCards: true } } } } } },
         projectDates: { orderBy: { startDate: 'asc' } },
         needs: true,
         exports: { orderBy: { createdAt: 'desc' } },
         debriefs: { orderBy: { createdAt: 'desc' } },
-        links: { orderBy: { sticky: 'desc' } }
+        links: { orderBy: { sticky: 'desc' } },
+        budgetLines: { include: { expenses: true, positions: { include: { bookings: true } } }, orderBy: { name: 'asc' } },
+        expenses: { orderBy: { date: 'desc' } },
+        client: true,
+        invoices: { orderBy: { date: 'desc' } }
       }
     });
 
-    if (!project) return res.status(404).json({ error: 'Project not found' });
+    if (!project) {
+      console.log(`PROJECT NOT FOUND: ${projectId}`);
+      return res.status(404).json({ error: 'Project not found' });
+    }
 
     const hasAccess = hasSensitiveAccess(req);
+    const roles = req.user?.roles || [];
+    console.log(`RBAC: hasAccess=${hasAccess}, roles=${roles}`);
+
     const maskedProject = {
-      ...project,
-      positions: project.positions.map(pos => ({
-        ...pos,
-        bookings: pos.bookings.map(booking => ({
-          ...maskBooking(booking, hasAccess),
-          crewMember: booking.crewMember ? maskCrewMember(booking.crewMember, hasAccess) : null
-        }))
-      }))
+      id: project.id,
+      name: project.name,
+      description: project.description,
+      status: project.status,
+      location: project.location,
+      startDate: project.startDate,
+      endDate: project.endDate,
+      archived: project.archived,
+      tags: project.tags || [],
+      projectDates: project.projectDates || [],
+      clientId: project.clientId,
+      client: project.client ? maskCompany(project.client, hasAccess) : null,
+      salesBudget: project.salesBudget,
+      invoices: (project.invoices || []).map(inv => maskInvoice(inv, hasAccess)).filter(Boolean),
+      links: project.links || [],
+      needs: project.needs || [],
+      debriefs: project.debriefs || [],
+      exports: project.exports || [],
+      positions: (project.positions || []).map(pos => ({
+        id: pos.id,
+        role: pos.role,
+        quantity: pos.quantity,
+        startDate: pos.startDate,
+        endDate: pos.endDate,
+        budgetLineId: pos.budgetLineId,
+        bookings: (pos.bookings || []).map(booking => {
+          const masked = maskBooking(booking, hasAccess);
+          if (hasAccess) {
+            return {
+              id: booking.id,
+              status: booking.status,
+              startDate: booking.startDate,
+              endDate: booking.endDate,
+              notes: booking.notes,
+              rateType: booking.rateType,
+              rateCardId: booking.rateCardId,
+              selectedRate: booking.selectedRate,
+              customRate: booking.customRate,
+              totalKm: booking.totalKm,
+              mileageExpenses: booking.mileageExpenses,
+              mealExpenses: booking.mealExpenses,
+              otherExpenses: booking.otherExpenses,
+              rateCard: booking.rateCard,
+              crewMember: booking.crewMember ? maskCrewMember(booking.crewMember, hasAccess) : null
+            };
+          }
+          return masked; // Already masked and safe
+        })
+      })),
+      budgetLines: (project.budgetLines || [])
+        .map(line => {
+          try {
+            const masked = maskBudgetLine(line, roles);
+            if (!masked) return null;
+            return {
+              id: masked.id,
+              name: masked.name,
+              category: masked.category,
+              workCost: masked.workCost,
+              estimatedCost: masked.estimatedCost,
+              isHidden: masked.isHidden,
+              expenses: (line.expenses || []).map(exp => maskExpense(exp, hasAccess)).filter(Boolean),
+              positions: (line.positions || []).map(p => ({
+                id: p.id,
+                role: p.role,
+                quantity: p.quantity,
+                bookings: (p.bookings || []).map(b => {
+                  const masked = maskBooking(b, hasAccess);
+                  if (hasAccess) {
+                    return {
+                      id: b.id,
+                      status: b.status,
+                      startDate: b.startDate,
+                      endDate: b.endDate,
+                      notes: b.notes,
+                      rateType: b.rateType,
+                      rateCardId: b.rateCardId,
+                      selectedRate: b.selectedRate,
+                      customRate: b.customRate,
+                      totalKm: b.totalKm,
+                      mileageExpenses: b.mileageExpenses,
+                      mealExpenses: b.mealExpenses,
+                      otherExpenses: b.otherExpenses
+                    };
+                  }
+                  return masked;
+                })
+              }))
+
+            };
+          } catch (e) {
+            console.error(`Error masking budget line ${line.id}:`, e);
+            return null;
+          }
+        })
+        .filter(l => l !== null),
+      expenses: (project.expenses || []).map(exp => maskExpense(exp, hasAccess)).filter(Boolean)
     };
 
+    console.log(`FETCH SUCCESS: ${id}`);
     res.json(maskedProject);
-  } catch (error) {
-    console.error('FETCH PROJECT ERROR:', error);
-    res.status(500).json({ error: 'Failed' });
+  } catch (error: any) {
+    console.error(`FETCH PROJECT ERROR (ID ${id}):`, error);
+    res.status(500).json({ error: 'Failed', details: error.message });
   }
 });
 
 app.post('/api/projects', async (req: Request, res: Response) => {
   try {
-    const { name, description, status, location, startDate, endDate, projectDates, tags } = req.body;
+    const { name, description, status, location, startDate, endDate, projectDates, tags, clientId, salesBudget } = req.body;
     
     const parseDate = (d: any) => {
       if (!d || d === '') return null;
@@ -746,6 +1009,7 @@ app.post('/api/projects', async (req: Request, res: Response) => {
     const newProject = await prisma.project.create({
       data: {
         name, description, status: status || 'Lead', location, tags: tags || [],
+        clientId: clientId ? parseInt(clientId) : null,
         startDate: parseDate(startDate),
         endDate: parseDate(endDate),
         projectDates: projectDates && Array.isArray(projectDates) ? {
@@ -769,7 +1033,7 @@ app.post('/api/projects', async (req: Request, res: Response) => {
 app.put('/api/projects/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   try {
-    const { name, description, status, location, startDate, endDate, projectDates, tags, archived } = req.body;
+    const { name, description, status, location, startDate, endDate, projectDates, tags, archived, clientId, salesBudget } = req.body;
     const projectId = parseInt(id);
 
     const parseDate = (d: any) => {
@@ -783,6 +1047,8 @@ app.put('/api/projects/:id', async (req: Request, res: Response) => {
       where: { id: projectId },
       data: {
         name, description, status, location, tags, archived,
+        clientId: clientId ? parseInt(clientId) : (clientId === null ? null : undefined),
+        salesBudget: salesBudget !== undefined ? (salesBudget === "" ? null : parseFloat(salesBudget)) : undefined,
         startDate: parseDate(startDate),
         endDate: parseDate(endDate),
         projectDates: projectDates ? {
@@ -1173,11 +1439,179 @@ app.delete('/api/links/:id', async (req: Request, res: Response) => {
   }
 });
 
+// --- Project Budget & Expense Management ---
+
+app.post('/api/projects/:id/budget-lines', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { category, name, estimatedCost, workCost, isHidden } = req.body;
+  const roles = req.user?.roles || [];
+  const isAdminOrAccountant = roles.some(r => ['Admin', 'Accountant'].includes(r));
+
+  try {
+    const data: any = {
+      category: category || 'General',
+      name,
+      workCost: workCost ? parseFloat(workCost) : null,
+      projectId: parseInt(id)
+    };
+
+    if (isAdminOrAccountant) {
+      data.estimatedCost = estimatedCost ? parseFloat(estimatedCost) : null;
+      data.isHidden = isHidden || false;
+    }
+
+    const line = await prisma.projectBudgetLine.create({ data });
+    res.status(201).json(line);
+  } catch (error) {
+    res.status(400).json({ error: 'Failed to create budget line' });
+  }
+});
+
+app.put('/api/budget-lines/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { category, name, estimatedCost, workCost, isHidden } = req.body;
+  const roles = req.user?.roles || [];
+  const isAdminOrAccountant = roles.some(r => ['Admin', 'Accountant'].includes(r));
+
+  try {
+    const data: any = {
+      category,
+      name,
+      workCost: workCost !== undefined ? (workCost === "" ? null : parseFloat(workCost)) : undefined,
+    };
+
+    if (isAdminOrAccountant) {
+      if (estimatedCost !== undefined) data.estimatedCost = estimatedCost === "" ? null : parseFloat(estimatedCost);
+      if (isHidden !== undefined) data.isHidden = isHidden;
+    }
+
+    const updated = await prisma.projectBudgetLine.update({
+      where: { id: parseInt(id) },
+      data
+    });
+    res.json(updated);
+  } catch (error) {
+    res.status(400).json({ error: 'Update failed' });
+  }
+});
+
+app.delete('/api/budget-lines/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  try {
+    await prisma.projectBudgetLine.delete({ where: { id: parseInt(id) } });
+    res.status(204).send();
+  } catch (error) {
+    res.status(400).json({ error: 'Delete failed' });
+  }
+});
+
+app.post('/api/projects/:id/expenses', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { vendor, description, amount, date, budgetLineId } = req.body;
+  try {
+    const expense = await prisma.projectExpense.create({
+      data: {
+        vendor,
+        description,
+        amount: parseFloat(amount),
+        date: date ? new Date(date) : new Date(),
+        budgetLineId: budgetLineId ? parseInt(budgetLineId) : null,
+        projectId: parseInt(id)
+      }
+    });
+    res.status(201).json(expense);
+  } catch (error) {
+    res.status(400).json({ error: 'Failed to create expense' });
+  }
+});
+
+app.put('/api/expenses/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { vendor, description, amount, date, budgetLineId } = req.body;
+  try {
+    const updated = await prisma.projectExpense.update({
+      where: { id: parseInt(id) },
+      data: {
+        vendor,
+        description,
+        amount: amount !== undefined ? parseFloat(amount) : undefined,
+        date: date ? new Date(date) : undefined,
+        budgetLineId: budgetLineId !== undefined ? (budgetLineId === "" ? null : parseInt(budgetLineId)) : undefined
+      }
+    });
+    res.json(updated);
+  } catch (error) {
+    res.status(400).json({ error: 'Update failed' });
+  }
+});
+
+app.delete('/api/expenses/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  try {
+    await prisma.projectExpense.delete({ where: { id: parseInt(id) } });
+    res.status(204).send();
+  } catch (error) {
+    res.status(400).json({ error: 'Delete failed' });
+  }
+});
+
+// --- Project Invoice Management ---
+
+app.post('/api/projects/:projectId/invoices', async (req: Request, res: Response) => {
+  const { projectId } = req.params;
+  const { amount, status, description, date, poNumber } = req.body;
+  try {
+    const invoice = await prisma.invoice.create({
+      data: {
+        amount: parseFloat(amount),
+        status: status || 'IN_PROGRESS',
+        poNumber,
+        description,
+        date: date ? new Date(date) : new Date(),
+        projectId: parseInt(projectId)
+      }
+    });
+    res.status(201).json(invoice);
+  } catch (error) {
+    res.status(400).json({ error: 'Failed to create invoice' });
+  }
+});
+
+app.put('/api/invoices/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { amount, status, description, date, poNumber } = req.body;
+  try {
+    const updated = await prisma.invoice.update({
+      where: { id: parseInt(id) },
+      data: {
+        amount: amount !== undefined ? parseFloat(amount) : undefined,
+        status,
+        poNumber,
+        description,
+        date: date ? new Date(date) : undefined
+      }
+    });
+    res.json(updated);
+  } catch (error) {
+    res.status(400).json({ error: 'Update failed' });
+  }
+});
+
+app.delete('/api/invoices/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  try {
+    await prisma.invoice.delete({ where: { id: parseInt(id) } });
+    res.status(204).send();
+  } catch (error) {
+    res.status(400).json({ error: 'Delete failed' });
+  }
+});
+
 // --- Booking & Position Management ---
 
 app.post('/api/projects/:projectId/positions', async (req: Request, res: Response) => {
   const { projectId } = req.params;
-  const { role, quantity, startDate, endDate } = req.body;
+  const { role, quantity, startDate, endDate, budgetLineId } = req.body;
   try {
     // Auto-create skill if it doesn't exist
     if (role) {
@@ -1194,6 +1628,7 @@ app.post('/api/projects/:projectId/positions', async (req: Request, res: Respons
         quantity: parseInt(quantity) || 1,
         startDate: startDate ? new Date(startDate) : null,
         endDate: endDate ? new Date(endDate) : null,
+        budgetLineId: budgetLineId ? parseInt(budgetLineId) : null,
         projectId: parseInt(projectId) 
       }
     });
@@ -1206,7 +1641,7 @@ app.post('/api/projects/:projectId/positions', async (req: Request, res: Respons
 
 app.patch('/api/positions/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
-  const { role, quantity, startDate, endDate } = req.body;
+  const { role, quantity, startDate, endDate, budgetLineId } = req.body;
   try {
     const position = await prisma.position.update({
       where: { id: parseInt(id) },
@@ -1215,6 +1650,7 @@ app.patch('/api/positions/:id', async (req: Request, res: Response) => {
         quantity: quantity ? parseInt(quantity) : undefined,
         startDate: startDate === "" ? null : (startDate ? new Date(startDate) : undefined),
         endDate: endDate === "" ? null : (endDate ? new Date(endDate) : undefined),
+        budgetLineId: budgetLineId !== undefined ? (budgetLineId === "" ? null : parseInt(budgetLineId)) : undefined
       }
     });
     res.json(position);

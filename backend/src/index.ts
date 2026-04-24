@@ -54,7 +54,7 @@ app.post('/api/settings/categories', async (req, res) => {
 app.put('/api/settings/categories/:id', async (req, res) => {
   try {
     const { name } = req.body;
-    const cat = await prisma.category.update({ where: { id: parseInt(req.params.id) }, data: { name } });
+    const cat = await prisma.category.update({ where: { id: parseInt(req.params.id as string) }, data: { name } });
     res.json(cat);
   } catch (error) {
     res.status(400).json({ error: 'Failed' });
@@ -63,7 +63,7 @@ app.put('/api/settings/categories/:id', async (req, res) => {
 
 app.delete('/api/settings/categories/:id', async (req, res) => {
   try {
-    await prisma.category.delete({ where: { id: parseInt(req.params.id) } });
+    await prisma.category.delete({ where: { id: parseInt(req.params.id as string) } });
     res.status(204).send();
   } catch (error) {
     res.status(400).json({ error: 'Failed' });
@@ -88,7 +88,7 @@ app.post('/api/settings/skills', async (req, res) => {
 app.put('/api/settings/skills/:id', async (req, res) => {
   try {
     const { name } = req.body;
-    const skill = await prisma.skill.update({ where: { id: parseInt(req.params.id) }, data: { name } });
+    const skill = await prisma.skill.update({ where: { id: parseInt(req.params.id as string) }, data: { name } });
     res.json(skill);
   } catch (error) {
     res.status(400).json({ error: 'Failed' });
@@ -97,7 +97,7 @@ app.put('/api/settings/skills/:id', async (req, res) => {
 
 app.delete('/api/settings/skills/:id', async (req, res) => {
   try {
-    await prisma.skill.delete({ where: { id: parseInt(req.params.id) } });
+    await prisma.skill.delete({ where: { id: parseInt(req.params.id as string) } });
     res.status(204).send();
   } catch (error) {
     res.status(400).json({ error: 'Failed' });
@@ -441,7 +441,7 @@ app.get('/api/crew/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   try {
     const member = await prisma.crewMember.findUnique({
-      where: { id: parseInt(id) },
+      where: { id: parseInt(id as string) },
       include: {
         emails: true,
         phones: true,
@@ -485,7 +485,7 @@ app.post('/api/crew', async (req: Request, res: Response) => {
         displayName: displayName || `${firstName} ${lastName}`.trim(),
         birthday: birthday ? new Date(birthday) : null,
         type: type || 'FREELANCER',
-        rating: rating ? parseInt(rating) : 0,
+        rating: rating ? parseInt(rating as string) : 0,
         passportNumber,        idNumber,
         licensePlate,
         driversLicense: driversLicense || [],
@@ -542,7 +542,7 @@ app.post('/api/crew', async (req: Request, res: Response) => {
 
 app.put('/api/crew/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
-  const crewId = parseInt(id);
+  const crewId = parseInt(id as string);
   try {
     const { 
       firstName, middleName, lastName, displayName, pronouns, birthday, type, 
@@ -635,7 +635,7 @@ app.put('/api/crew/:id', async (req: Request, res: Response) => {
 app.delete('/api/crew/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   try {
-    const crewId = parseInt(id);
+    const crewId = parseInt(id as string);
     await prisma.booking.deleteMany({ where: { crewMemberId: crewId } });
     await prisma.crewDocument.deleteMany({ where: { crewMemberId: crewId } });
     await prisma.rateCard.deleteMany({ where: { crewMemberId: crewId } });
@@ -688,7 +688,7 @@ app.get('/api/companies/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   try {
     const company = await prisma.company.findUnique({
-      where: { id: parseInt(id) },
+      where: { id: parseInt(id as string) },
       include: {
         contacts: true,
         crewMembers: true
@@ -710,7 +710,7 @@ app.post('/api/companies', async (req: Request, res: Response) => {
       data: {
         ...data,
         notes,
-        rating: rating ? parseInt(rating) : 0,
+        rating: rating ? parseInt(rating as string) : 0,
         contacts: { create: contacts || [] },
         crewMembers: {
           connect: (crewMembers || []).map((id: number) => ({ id }))
@@ -728,7 +728,7 @@ app.post('/api/companies', async (req: Request, res: Response) => {
 
 app.put('/api/companies/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
-  const companyId = parseInt(id);
+  const companyId = parseInt(id as string);
   try {
     const { contacts, crewMembers, notes, rating, ...data } = req.body;
     
@@ -743,7 +743,7 @@ app.put('/api/companies/:id', async (req: Request, res: Response) => {
         contacts: { create: contacts || [] },
         crewMembers: {
           set: [],
-          connect: (crewMembers || []).map((id: number | string) => ({ id: typeof id === 'string' ? parseInt(id) : id }))
+          connect: (crewMembers || []).map((id: number | string) => ({ id: typeof id === 'string' ? parseInt(id as string) : id }))
         }
       },
       include: { contacts: true, crewMembers: true }
@@ -759,8 +759,8 @@ app.put('/api/companies/:id', async (req: Request, res: Response) => {
 app.delete('/api/companies/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   try {
-    await prisma.companyContact.deleteMany({ where: { companyId: parseInt(id) } });
-    await prisma.company.delete({ where: { id: parseInt(id) } });
+    await prisma.companyContact.deleteMany({ where: { companyId: parseInt(id as string) } });
+    await prisma.company.delete({ where: { id: parseInt(id as string) } });
     res.status(204).send();
   } catch (error) {
     res.status(400).json({ error: 'Delete failed' });
@@ -858,7 +858,7 @@ app.get('/api/projects', async (req: Request, res: Response) => {
 
 app.get('/api/projects/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
-  const projectId = parseInt(id);
+  const projectId = parseInt(id as string);
   if (isNaN(projectId)) return res.status(400).json({ error: 'Invalid ID format' });
 
   console.log(`FETCHING PROJECT ID: ${projectId}`);
@@ -1009,7 +1009,7 @@ app.post('/api/projects', async (req: Request, res: Response) => {
     const newProject = await prisma.project.create({
       data: {
         name, description, status: status || 'Lead', location, tags: tags || [],
-        clientId: clientId ? parseInt(clientId) : null,
+        clientId: clientId ? parseInt(clientId as string) : null,
         startDate: parseDate(startDate),
         endDate: parseDate(endDate),
         projectDates: projectDates && Array.isArray(projectDates) ? {
@@ -1034,7 +1034,7 @@ app.put('/api/projects/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   try {
     const { name, description, status, location, startDate, endDate, projectDates, tags, archived, clientId, salesBudget } = req.body;
-    const projectId = parseInt(id);
+    const projectId = parseInt(id as string);
 
     const parseDate = (d: any) => {
       if (!d || d === '') return null;
@@ -1047,7 +1047,7 @@ app.put('/api/projects/:id', async (req: Request, res: Response) => {
       where: { id: projectId },
       data: {
         name, description, status, location, tags, archived,
-        clientId: clientId ? parseInt(clientId) : (clientId === null ? null : undefined),
+        clientId: clientId ? parseInt(clientId as string) : (clientId === null ? null : undefined),
         salesBudget: salesBudget !== undefined ? (salesBudget === "" ? null : parseFloat(salesBudget)) : undefined,
         startDate: parseDate(startDate),
         endDate: parseDate(endDate),
@@ -1074,7 +1074,7 @@ app.get('/api/projects/:id/documents', async (req: Request, res: Response) => {
   const { id } = req.params;
   const { subPath } = req.query;
   try {
-    const project = await prisma.project.findUnique({ where: { id: parseInt(id) } });
+    const project = await prisma.project.findUnique({ where: { id: parseInt(id as string) } });
     if (!project) return res.status(404).json({ error: 'Project not found' });
 
     const files = await nextcloud.getDirectoryContents(project.name, subPath as string);
@@ -1127,7 +1127,7 @@ app.post('/api/projects/:id/documents', upload.single('file'), async (req: Reque
   if (!file) return res.status(400).json({ error: 'No file uploaded' });
 
   try {
-    const project = await prisma.project.findUnique({ where: { id: parseInt(id) } });
+    const project = await prisma.project.findUnique({ where: { id: parseInt(id as string) } });
     if (!project) return res.status(404).json({ error: 'Project not found' });
 
     const nextcloudPath = await nextcloud.uploadFile(project.name, file.originalname, file.buffer, subPath as string);
@@ -1142,7 +1142,7 @@ app.post('/api/projects/:id/documents', upload.single('file'), async (req: Reque
 app.delete('/api/projects/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   try {
-    const projectId = parseInt(id);
+    const projectId = parseInt(id as string);
     const positions = await prisma.position.findMany({ where: { projectId } });
     const positionIds = positions.map(p => p.id);
     await prisma.booking.deleteMany({ where: { positionId: { in: positionIds } } });
@@ -1172,13 +1172,13 @@ app.post('/api/projects/:id/needs', async (req: Request, res: Response) => {
     const need = await prisma.projectNeed.create({
       data: {
         name, 
-        quantity: quantity ? parseInt(quantity) : 1,
+        quantity: quantity ? parseInt(quantity as string) : 1,
         category: category || 'General', 
         subCategory,
         location,
         fromDate: parseDate(fromDate),
         untilDate: parseDate(untilDate),
-        projectId: parseInt(id)
+        projectId: parseInt(id as string)
       }
     });
     res.status(201).json(need);
@@ -1193,10 +1193,10 @@ app.put('/api/needs/:id', async (req: Request, res: Response) => {
   const { name, quantity, category, subCategory, location, fromDate, untilDate } = req.body;
   try {
     const updated = await prisma.projectNeed.update({
-      where: { id: parseInt(id) },
+      where: { id: parseInt(id as string) },
       data: {
         name, 
-        quantity: quantity !== undefined ? parseInt(quantity) : undefined,
+        quantity: quantity !== undefined ? parseInt(quantity as string) : undefined,
         category, 
         subCategory,
         location,
@@ -1214,7 +1214,7 @@ app.put('/api/needs/:id', async (req: Request, res: Response) => {
 app.delete('/api/needs/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   try {
-    await prisma.projectNeed.delete({ where: { id: parseInt(id) } });
+    await prisma.projectNeed.delete({ where: { id: parseInt(id as string) } });
     res.status(204).send();
   } catch (error) {
     res.status(400).json({ error: 'Delete failed' });
@@ -1233,7 +1233,7 @@ app.post('/api/projects/:id/debriefs', async (req: Request, res: Response) => {
         category: category || 'general',
         sentiment: sentiment || 'neutral',
         important: important || false,
-        projectId: parseInt(id)
+        projectId: parseInt(id as string)
       }
     });
     res.status(201).json(debrief);
@@ -1247,7 +1247,7 @@ app.put('/api/debriefs/:id', async (req: Request, res: Response) => {
   const { content, category, sentiment, important, resolved } = req.body;
   try {
     const updated = await prisma.projectDebrief.update({
-      where: { id: parseInt(id) },
+      where: { id: parseInt(id as string) },
       data: { content, category, sentiment, important, resolved }
     });
     res.json(updated);
@@ -1259,7 +1259,7 @@ app.put('/api/debriefs/:id', async (req: Request, res: Response) => {
 app.delete('/api/debriefs/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   try {
-    await prisma.projectDebrief.delete({ where: { id: parseInt(id) } });
+    await prisma.projectDebrief.delete({ where: { id: parseInt(id as string) } });
     res.status(204).send();
   } catch (error) {
     res.status(400).json({ error: 'Failed' });
@@ -1277,7 +1277,7 @@ app.post('/api/projects/:id/exports', async (req: Request, res: Response) => {
 
   try {
     const project = await prisma.project.findUnique({
-      where: { id: parseInt(id) },
+      where: { id: parseInt(id as string) },
       include: { needs: true, exports: true }
     });
 
@@ -1358,7 +1358,7 @@ app.post('/api/projects/:id/exports', async (req: Request, res: Response) => {
 app.get('/api/exports/:id/download', async (req: Request, res: Response) => {
   const { id } = req.params;
   try {
-    const exportRecord = await prisma.projectExport.findUnique({ where: { id: parseInt(id) } });
+    const exportRecord = await prisma.projectExport.findUnique({ where: { id: parseInt(id as string) } });
     if (!exportRecord) return res.status(404).json({ error: 'Export not found' });
 
     const filePath = path.join(__dirname, '../exports', exportRecord.filename);
@@ -1406,7 +1406,7 @@ app.post('/api/projects/:id/links', async (req: Request, res: Response) => {
         url,
         title: title || url,
         sticky: sticky || false,
-        projectId: parseInt(id)
+        projectId: parseInt(id as string)
       }
     });
     res.status(201).json(link);
@@ -1420,7 +1420,7 @@ app.put('/api/links/:id', async (req: Request, res: Response) => {
   const { url, title, sticky } = req.body;
   try {
     const updated = await prisma.projectLink.update({
-      where: { id: parseInt(id) },
+      where: { id: parseInt(id as string) },
       data: { url, title, sticky }
     });
     res.json(updated);
@@ -1432,7 +1432,7 @@ app.put('/api/links/:id', async (req: Request, res: Response) => {
 app.delete('/api/links/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   try {
-    await prisma.projectLink.delete({ where: { id: parseInt(id) } });
+    await prisma.projectLink.delete({ where: { id: parseInt(id as string) } });
     res.status(204).send();
   } catch (error) {
     res.status(400).json({ error: 'Failed' });
@@ -1452,7 +1452,7 @@ app.post('/api/projects/:id/budget-lines', async (req: Request, res: Response) =
       category: category || 'General',
       name,
       workCost: workCost ? parseFloat(workCost) : null,
-      projectId: parseInt(id)
+      projectId: parseInt(id as string)
     };
 
     if (isAdminOrAccountant) {
@@ -1486,7 +1486,7 @@ app.put('/api/budget-lines/:id', async (req: Request, res: Response) => {
     }
 
     const updated = await prisma.projectBudgetLine.update({
-      where: { id: parseInt(id) },
+      where: { id: parseInt(id as string) },
       data
     });
     res.json(updated);
@@ -1498,7 +1498,7 @@ app.put('/api/budget-lines/:id', async (req: Request, res: Response) => {
 app.delete('/api/budget-lines/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   try {
-    await prisma.projectBudgetLine.delete({ where: { id: parseInt(id) } });
+    await prisma.projectBudgetLine.delete({ where: { id: parseInt(id as string) } });
     res.status(204).send();
   } catch (error) {
     res.status(400).json({ error: 'Delete failed' });
@@ -1515,8 +1515,8 @@ app.post('/api/projects/:id/expenses', async (req: Request, res: Response) => {
         description,
         amount: parseFloat(amount),
         date: date ? new Date(date) : new Date(),
-        budgetLineId: budgetLineId ? parseInt(budgetLineId) : null,
-        projectId: parseInt(id)
+        budgetLineId: budgetLineId ? parseInt(budgetLineId as string) : null,
+        projectId: parseInt(id as string)
       }
     });
     res.status(201).json(expense);
@@ -1530,13 +1530,13 @@ app.put('/api/expenses/:id', async (req: Request, res: Response) => {
   const { vendor, description, amount, date, budgetLineId } = req.body;
   try {
     const updated = await prisma.projectExpense.update({
-      where: { id: parseInt(id) },
+      where: { id: parseInt(id as string) },
       data: {
         vendor,
         description,
         amount: amount !== undefined ? parseFloat(amount) : undefined,
         date: date ? new Date(date) : undefined,
-        budgetLineId: budgetLineId !== undefined ? (budgetLineId === "" ? null : parseInt(budgetLineId)) : undefined
+        budgetLineId: budgetLineId !== undefined ? (budgetLineId === "" ? null : parseInt(budgetLineId as string)) : undefined
       }
     });
     res.json(updated);
@@ -1548,7 +1548,7 @@ app.put('/api/expenses/:id', async (req: Request, res: Response) => {
 app.delete('/api/expenses/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   try {
-    await prisma.projectExpense.delete({ where: { id: parseInt(id) } });
+    await prisma.projectExpense.delete({ where: { id: parseInt(id as string) } });
     res.status(204).send();
   } catch (error) {
     res.status(400).json({ error: 'Delete failed' });
@@ -1568,7 +1568,7 @@ app.post('/api/projects/:projectId/invoices', async (req: Request, res: Response
         poNumber,
         description,
         date: date ? new Date(date) : new Date(),
-        projectId: parseInt(projectId)
+        projectId: parseInt(projectId as string)
       }
     });
     res.status(201).json(invoice);
@@ -1582,7 +1582,7 @@ app.put('/api/invoices/:id', async (req: Request, res: Response) => {
   const { amount, status, description, date, poNumber } = req.body;
   try {
     const updated = await prisma.invoice.update({
-      where: { id: parseInt(id) },
+      where: { id: parseInt(id as string) },
       data: {
         amount: amount !== undefined ? parseFloat(amount) : undefined,
         status,
@@ -1600,7 +1600,7 @@ app.put('/api/invoices/:id', async (req: Request, res: Response) => {
 app.delete('/api/invoices/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   try {
-    await prisma.invoice.delete({ where: { id: parseInt(id) } });
+    await prisma.invoice.delete({ where: { id: parseInt(id as string) } });
     res.status(204).send();
   } catch (error) {
     res.status(400).json({ error: 'Delete failed' });
@@ -1625,11 +1625,11 @@ app.post('/api/projects/:projectId/positions', async (req: Request, res: Respons
     const position = await prisma.position.create({
       data: { 
         role, 
-        quantity: parseInt(quantity) || 1,
+        quantity: parseInt(quantity as string) || 1,
         startDate: startDate ? new Date(startDate) : null,
         endDate: endDate ? new Date(endDate) : null,
-        budgetLineId: budgetLineId ? parseInt(budgetLineId) : null,
-        projectId: parseInt(projectId) 
+        budgetLineId: budgetLineId ? parseInt(budgetLineId as string) : null,
+        projectId: parseInt(projectId as string) 
       }
     });
     res.status(201).json(position);
@@ -1644,13 +1644,13 @@ app.patch('/api/positions/:id', async (req: Request, res: Response) => {
   const { role, quantity, startDate, endDate, budgetLineId } = req.body;
   try {
     const position = await prisma.position.update({
-      where: { id: parseInt(id) },
+      where: { id: parseInt(id as string) },
       data: {
         role,
-        quantity: quantity ? parseInt(quantity) : undefined,
+        quantity: quantity ? parseInt(quantity as string) : undefined,
         startDate: startDate === "" ? null : (startDate ? new Date(startDate) : undefined),
         endDate: endDate === "" ? null : (endDate ? new Date(endDate) : undefined),
-        budgetLineId: budgetLineId !== undefined ? (budgetLineId === "" ? null : parseInt(budgetLineId)) : undefined
+        budgetLineId: budgetLineId !== undefined ? (budgetLineId === "" ? null : parseInt(budgetLineId as string)) : undefined
       }
     });
     res.json(position);
@@ -1662,7 +1662,7 @@ app.patch('/api/positions/:id', async (req: Request, res: Response) => {
 app.delete('/api/positions/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   try {
-    await prisma.position.delete({ where: { id: parseInt(id) } });
+    await prisma.position.delete({ where: { id: parseInt(id as string) } });
     res.status(204).send();
   } catch (error) {
     res.status(400).json({ error: 'Failed' });
@@ -1679,7 +1679,7 @@ app.post('/api/positions/:positionId/book', async (req: Request, res: Response) 
 
     if (crewMemberId) {
       const crewMember = await prisma.crewMember.findUnique({
-        where: { id: parseInt(crewMemberId) },
+        where: { id: parseInt(crewMemberId as string) },
         include: { rateCards: true }
       });
       if (crewMember && crewMember.rateCards.length > 0) {
@@ -1691,8 +1691,8 @@ app.post('/api/positions/:positionId/book', async (req: Request, res: Response) 
 
     const booking = await prisma.booking.create({
       data: {
-        positionId: parseInt(positionId),
-        crewMemberId: crewMemberId ? parseInt(crewMemberId) : null,
+        positionId: parseInt(positionId as string),
+        crewMemberId: crewMemberId ? parseInt(crewMemberId as string) : null,
         status: status || 'PROPOSED',
         startDate: startDate ? new Date(startDate) : null,
         endDate: endDate ? new Date(endDate) : null,
@@ -1718,13 +1718,13 @@ app.patch('/api/bookings/:id', async (req: Request, res: Response) => {
   } = req.body;
   try {
     const updatedBooking = await prisma.booking.update({
-      where: { id: parseInt(id) },
+      where: { id: parseInt(id as string) },
       data: {
         status,
         notes,
         startDate: startDate === "" ? null : (startDate ? new Date(startDate) : undefined),
         endDate: endDate === "" ? null : (endDate ? new Date(endDate) : undefined),
-        crewMemberId: crewMemberId ? parseInt(crewMemberId) : undefined,
+        crewMemberId: crewMemberId ? parseInt(crewMemberId as string) : undefined,
         rateType,
         rateCardId: rateCardId ? parseInt(rateCardId) : (rateCardId === null ? null : undefined),
         selectedRate,
@@ -1745,7 +1745,7 @@ app.patch('/api/bookings/:id', async (req: Request, res: Response) => {
 app.delete('/api/bookings/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   try {
-    await prisma.booking.delete({ where: { id: parseInt(id) } });
+    await prisma.booking.delete({ where: { id: parseInt(id as string) } });
     res.status(204).send();
   } catch (error) {
     res.status(400).json({ error: 'Failed' });

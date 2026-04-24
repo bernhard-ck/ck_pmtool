@@ -7,7 +7,6 @@ services:
     ports:
       - "3005:3005"
     environment:
-      # DATABASE_URL should point to your existing postgres host within the network
       DATABASE_URL: ${DATABASE_URL:-postgresql://user:password@postgres:5432/ck_productions?schema=public}
       PORT: 3005
       KEYCLOAK_URL: ${KEYCLOAK_URL:-https://auth.ck.productions}
@@ -16,6 +15,7 @@ services:
       USE_DEV_AUTH: "false"
     networks:
       - postgres-stack_postgres_net
+      - caddy_shared
       - ck-network
 
   frontend:
@@ -31,6 +31,7 @@ services:
       VITE_KEYCLOAK_REALM: ${VITE_KEYCLOAK_REALM:-ck-productions}
       VITE_KEYCLOAK_CLIENT_ID: ${VITE_KEYCLOAK_CLIENT_ID:-ck-pm-frontend}
     networks:
+      - caddy_shared
       - ck-network
 
 networks:
@@ -38,6 +39,5 @@ networks:
     driver: bridge
   postgres-stack_postgres_net:
     external: true
-
-volumes:
-  # Removed postgres_data volume as DB is external
+  caddy_shared:
+    external: true

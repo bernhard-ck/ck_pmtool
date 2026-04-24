@@ -1,98 +1,120 @@
-# Test Deployment Instructions
+# Deployment Guide
 
-This document provides instructions to deploy the CK Productions PM Tool on a test server.
+This document provides instructions for deploying the CK Productions PM Tool using Docker Compose and Caddy.
 
 ## 🏗 System Architecture
-- **Frontend**: Port 5173
-- **Backend**: Port 3005
-- **Database**: PostgreSQL (Default 5432)
-- **Auth**: Keycloak (Default 8080)
+- **Frontend**: `https://stag.pm.ck.productions` (Container port 5173)
+- **Backend**: `https://api.pm.ck.productions` (Container port 3005)
+- **Database**: External PostgreSQL (via `postgres-stack_postgres_net`)
+- **Proxy**: Caddy (via `caddy_shared`)
 
 ---
 
 ## 1. Prerequisites
-Ensure the following are installed on your server:
-- **Node.js** (v20 or higher)
-- **npm** (v10 or higher)
-- **PostgreSQL** (v15 or higher)
-- **Keycloak** (Running and accessible)
+- Docker and Docker Compose installed.
+- Access to existing `postgres-stack_postgres_net` and `caddy_shared` networks.
+- Keycloak server (v26 recommended).
 
 ---
 
 ## 2. Environment Configuration
 
-### Backend Setup
-1. Navigate to the `backend` folder:
-   ```bash
-   cd backend
-   ```
-2. Copy the example environment file:
-   ```bash
-   cp .env.example .env
-   ```
-3. Edit `.env` and update the following:
-   - `PORT=3005`
-   - `DATABASE_URL`: Set your PostgreSQL connection string.
-   - `KEYCLOAK_URL`: URL to your Keycloak server.
+### Root `.env` (Optional)
+The `docker-compose.yml` can read from a `.env` file in the root, or you can export variables manually.
 
-### Frontend Setup
-1. Navigate to the `frontend` folder:
-   ```bash
-   cd frontend
-   ```
-2. Copy the example environment file:
-   ```bash
-   cp .env.example .env
-   ```
-3. Edit `.env` and update the following:
-   - `VITE_API_URL`: Set this to `http://<your-server-ip>:3005` (or `http://localhost:3005` if testing locally).
-   - `VITE_KEYCLOAK_URL`: URL to your Keycloak server.
+**Required Variables:**
+```bash
+# Database
+DATABASE_URL=postgresql://user:password@postgres:5432/ck_productions?schema=public
+
+# Keycloak
+KEYCLOAK_URL=https://auth.ck.productions
+KEYCLOAK_REALM=ck-productions
+KEYCLOAK_CLIENT_ID=ck_projectmanagement_dev
+
+# Frontend
+VITE_API_URL=https://api.pm.ck.productions
+```
 
 ---
 
-## 3. Database Initialization
-From the `backend` directory, run:
-```bash
-npm install
-npx prisma migrate deploy
-```
-*Note: `migrate deploy` is safer for existing databases than `migrate dev`.*
+## 3. Keycloak Setup (Crucial)
+
+### Role Mapping
+The application uses case-insensitive matching, but roles must be present in the token.
+1. Go to your Client -> **Client Scopes** -> **dedicated**.
+2. **Add Mapper** -> **User Realm Role**.
+3. Set **Token Claim Name** to `roles` and ensure **Multivalued** is **On**.
+
+### Audience Mapping
+If you get 401 errors, ensure the client ID is in the token audience.
+1. Go to Client -> **Client Scopes** -> **dedicated**.
+2. **Add Mapper** -> **Audience**.
+3. Set **Included Client Audience** to your client ID (e.g., `ck_projectmanagement_dev`).
 
 ---
 
-## 4. Building and Running
+## 4. Docker Deployment
 
-### Running Backend
-In the `backend` directory:
-```bash
-# Build the TypeScript code
-npm run build
+1. **Pull latest code**:
+   ```bash
+   git pull origin main
+   ```
 
-# Start the server
-npm run start
+2. **Deploy the stack**:
+   ```bash
+   docker-compose up --build -d
+   ```
+
+3. **Verify running containers**:
+   ```bash
+   docker ps | grep ck-pm
+   ```
+
+---
+
+## 5. Caddy Configuration
+
+Add the following to your `Caddyfile`:
+
+```caddy
+# Frontend
+stag.pm.ck.productions {
+  reverse_proxy ck-pm-frontend:5173 {
+    header_up X-Forwarded-Proto {scheme}
+  }
+}
+
+# Backend API
+api.pm.ck.productions {
+  reverse_proxy ck-pm-backend:3005 {
+    header_up X-Forwarded-Proto {scheme}
+  }
+}
 ```
-
-### Running Frontend
-In the `frontend` directory:
-```bash
-# Install dependencies
-npm install
-
-# Build the production assets
-npm run build
-
-# To test the build locally using Vite preview:
-npm run preview -- --port 5173 --host
-```
-*For actual production deployment, serve the `dist` folder using Nginx or Apache.*
 
 ---
 
 ## 🚦 Troubleshooting
-- **CORS Issues**: Ensure the backend `.env` allows the frontend origin if you add a CORS whitelist later. Currently, it uses `cors()`.
-- **Port Conflict**: If port 3005 or 5173 is busy, verify no other processes are using them:
-  ```bash
-  lsof -i :3005
-  lsof -i :5173
-  ```
-- **Keycloak**: Ensure the `ck-pm-frontend` client is configured in Keycloak with correct Redirect URIs (`http://<your-server-ip>:5173/*`).
+
+### Check Backend Logs
+To see authentication errors or database connection issues:
+```bash
+docker-compose logs -f backend
+```
+
+### Manual Database Migrations
+If you need to force a schema update:
+```bash
+docker exec -it ck-pm-backend npx prisma migrate deploy
+```
+
+### Vite Host Blocking
+If you change domains, update `frontend/vite.config.ts` in the `allowedHosts` array.
+
+---
+
+## 🛠 Manual Deployment (Legacy)
+If not using Docker:
+1. `backend`: `npm install && npm run build && npm run start` (Requires `.env`)
+2. `frontend`: `npm install && npm run build && npm run preview -- --port 5173 --host`

@@ -11,5 +11,11 @@ export default defineConfig({
   server: {
     port: 5173,
     host: true,
+    allowedHosts: ['stag.pm.ck.productions']
+  },
+  preview: {
+    port: 5173,
+    host: true,
+    allowedHosts: ['stag.pm.ck.productions']
   }
 })

@@ -1,15 +1,43 @@
 services:
-  db:
-    image: postgres:17-alpine
-    restart: always
-    environment:
-      POSTGRES_USER: ck_admin
-      POSTGRES_PASSWORD: ck_password
-      POSTGRES_DB: ck_productions
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ck-pm-backend
     ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - "3005:3005"
+    environment:
+      # DATABASE_URL should point to your existing postgres host within the network
+      DATABASE_URL: ${DATABASE_URL:-postgresql://user:password@postgres:5432/ck_productions?schema=public}
+      PORT: 3005
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-https://auth.ck.productions}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-ck-productions}
+      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-ck-pm-frontend}
+      USE_DEV_AUTH: "false"
+    networks:
+      - postgres-stack_postgres_net
+      - ck-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ck-pm-frontend
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_URL: ${VITE_API_URL:-https://api.pm.ck.productions}
+      VITE_KEYCLOAK_URL: ${VITE_KEYCLOAK_URL:-https://auth.ck.productions}
+      VITE_KEYCLOAK_REALM: ${VITE_KEYCLOAK_REALM:-ck-productions}
+      VITE_KEYCLOAK_CLIENT_ID: ${VITE_KEYCLOAK_CLIENT_ID:-ck-pm-frontend}
+    networks:
+      - ck-network
+
+networks:
+  ck-network:
+    driver: bridge
+  postgres-stack_postgres_net:
+    external: true
 
 volumes:
-  postgres_data:
+  # Removed postgres_data volume as DB is external

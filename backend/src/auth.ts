@@ -66,23 +66,20 @@ export const requireAuth = (req: Request, res: Response, next: NextFunction) => 
   const expectedAudience = process.env.KEYCLOAK_CLIENT_ID;
 
   jwt.verify(token, getKey, {
-    audience: expectedAudience,
     issuer: expectedIssuer
   }, (err, decoded: any) => {
     if (err) {
       console.error('[AUTH] Token verification failed:', err.message);
-      
-      // Enhanced logging for troubleshooting
-      const decodedPayload = jwt.decode(token) as any;
-      if (decodedPayload) {
-        console.error('[AUTH] Debugging Info (Token vs Expected):');
-        console.error(`  - Issuer:   ${decodedPayload.iss} vs ${expectedIssuer}`);
-        console.error(`  - Audience: ${decodedPayload.aud} vs ${expectedAudience}`);
-      } else {
-        console.error('[AUTH] Token could not even be decoded.');
-      }
-      
       return res.status(401).json({ error: 'Invalid token' });
+    }
+
+    // Manual audience check: allow the configured client_id OR 'account'
+    const aud = Array.isArray(decoded.aud) ? decoded.aud : [decoded.aud];
+    const isAuthorizedAudience = aud.includes(expectedAudience) || aud.includes('account');
+
+    if (!isAuthorizedAudience) {
+      console.error('[AUTH] Audience mismatch:', decoded.aud, 'expected:', expectedAudience);
+      return res.status(401).json({ error: 'Invalid audience' });
     }
 
     // Keycloak typically puts roles in realm_access.roles, but we check both common locations

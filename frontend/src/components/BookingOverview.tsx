@@ -269,7 +269,7 @@ const SearchableCrewDropdown: React.FC<{
 
 const BookingOverview: React.FC = () => {
   const { user } = useAuth();
-  const hasSensitiveAccess = user?.roles?.some(r => ['Admin', 'Accountant', 'Producer', 'External Producer'].includes(r));
+  const hasSensitiveAccess = user?.roles?.some(r => ['admin', 'accountant', 'producer', 'external producer'].includes(r.toLowerCase()));
   const [projects, setProjects] = useState<Project[]>([]);
   const [allCrew, setAllCrew] = useState<CrewMember[]>([]);
   const [globalSkills, setGlobalSkills] = useState<string[]>([]);

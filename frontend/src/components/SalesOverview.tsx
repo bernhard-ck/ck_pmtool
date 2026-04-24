@@ -146,7 +146,7 @@ const SalesOverview: React.FC = () => {
     return 0;
   });
 
-  if (!user?.roles?.some(r => ['Admin', 'Accountant'].includes(r))) {
+  if (!user?.roles?.some(r => ['admin', 'accountant'].includes(r.toLowerCase()))) {
     return <div className="p-20 text-center font-black uppercase text-red-500 tracking-[0.3em]">Access Restricted</div>;
   }
 

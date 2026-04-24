@@ -330,7 +330,7 @@ const getEmbedUrl = (url: string) => {
 
 const ProjectDashboard: React.FC = () => {
   const { user } = useAuth();
-  const hasSensitiveAccess = user?.roles?.some(r => ['Admin', 'Accountant', 'Producer', 'External Producer'].includes(r));
+  const hasSensitiveAccess = user?.roles?.some(r => ['admin', 'accountant', 'producer', 'external producer'].includes(r.toLowerCase()));
   const [projects, setProjects] = useState<Project[]>([]);
   const [allCrew, setAllCrew] = useState<any[]>([]);
   const [allCompanies, setAllCompanies] = useState<any[]>([]);
@@ -2297,7 +2297,7 @@ const ProjectDashboard: React.FC = () => {
                           <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Work Budget (€)</label>
                           <EuropeanNumberInput className="w-full border border-gray-200 rounded-2xl px-6 py-4 text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-amber-500" placeholder="0,00" value={newBudgetLine.workCost} onChange={val => setNewBudgetLine({...newBudgetLine, workCost: val})} />
                         </div>
-                        {user?.roles?.some(r => ['Admin', 'Accountant'].includes(r)) && (
+                        {user?.roles?.some(r => ['admin', 'accountant'].includes(r.toLowerCase())) && (
                           <div className="space-y-2">
                             <label className="text-[10px] font-black text-amber-600 uppercase tracking-widest ml-1">Estimated Budget (€)</label>
                             <EuropeanNumberInput className="w-full border border-amber-200 rounded-2xl px-6 py-4 text-sm font-black shadow-sm outline-none focus:ring-2 focus:ring-amber-500 bg-amber-50/30" placeholder="0,00" value={newBudgetLine.estimatedCost} onChange={val => setNewBudgetLine({...newBudgetLine, estimatedCost: val})} />
@@ -2427,7 +2427,7 @@ const ProjectDashboard: React.FC = () => {
                                         <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1">Work Budget</label>
                                         <EuropeanNumberInput className="w-full border border-blue-200 rounded-xl px-4 py-2.5 text-sm font-bold shadow-sm" value={line.workCost} onChange={val => handleUpdateBudgetLine(line.id, { workCost: val })} />
                                       </div>
-                                      {user?.roles?.some(r => ['Admin', 'Accountant'].includes(r)) && (
+                                      {user?.roles?.some(r => ['admin', 'accountant'].includes(r.toLowerCase())) && (
                                         <div className="space-y-1">
                                           <label className="text-[9px] font-black text-amber-600 uppercase tracking-widest ml-1">Estimated Budget</label>
                                           <EuropeanNumberInput className="w-full border border-amber-200 rounded-xl px-4 py-2.5 text-sm font-black shadow-sm bg-amber-50/30" value={line.estimatedCost} onChange={val => handleUpdateBudgetLine(line.id, { estimatedCost: val })} />
@@ -2452,7 +2452,7 @@ const ProjectDashboard: React.FC = () => {
                                         </div>
                                         <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
                                           <div className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Work Budget: <span className="text-gray-900 font-black ml-1">€{(line.workCost || 0).toLocaleString('de-DE', { minimumFractionDigits: 2 })}</span></div>
-                                          {user?.roles?.some(r => ['Admin', 'Accountant'].includes(r)) && line.estimatedCost && (
+                                          {user?.roles?.some(r => ['admin', 'accountant'].includes(r.toLowerCase())) && line.estimatedCost && (
                                             <div className="text-[10px] font-black text-amber-600 uppercase tracking-widest">Est. Budget: <span className="text-amber-900 font-black ml-1">€{line.estimatedCost.toLocaleString('de-DE', { minimumFractionDigits: 2 })}</span></div>
                                           )}
                                           <div className="text-[9px] font-bold text-gray-300 uppercase tracking-widest">(Incurred: €{actualExpensesTotal.toLocaleString('de-DE', { minimumFractionDigits: 2 })} Exp + €{actualCrewTotal.toLocaleString('de-DE', { minimumFractionDigits: 2 })} Crew)</div>

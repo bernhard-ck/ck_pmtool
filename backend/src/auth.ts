@@ -107,7 +107,9 @@ export const requireRole = (allowedRoles: string[]) => {
       return res.status(401).json({ error: 'Unauthorized' });
     }
 
-    const hasRole = req.user.roles.some(role => allowedRoles.includes(role));
+    const userRoles = req.user.roles.map(r => r.toLowerCase());
+    const allowed = allowedRoles.map(r => r.toLowerCase());
+    const hasRole = userRoles.some(role => allowed.includes(role));
     if (!hasRole) {
       console.warn(`[AUTH] User ${req.user.preferred_username} lacks required roles: ${allowedRoles.join(', ')}`);
       return res.status(403).json({ error: 'Forbidden: Insufficient permissions' });

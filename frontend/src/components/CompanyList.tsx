@@ -41,7 +41,7 @@ interface Company {
 
 const CompanyList: React.FC = () => {
   const { user } = useAuth();
-  const hasSensitiveAccess = user?.roles?.some(r => ['Admin', 'Accountant', 'Producer', 'External Producer'].includes(r));
+  const hasSensitiveAccess = user?.roles?.some(r => ['admin', 'accountant', 'producer', 'external producer'].includes(r.toLowerCase()));
   const [companies, setCompanies] = useState<Company[]>([]);
   const [allCrew, setAllCrew] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);

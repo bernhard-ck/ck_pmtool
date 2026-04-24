@@ -26,7 +26,9 @@ const Sidebar = () => {
 
   const filteredNav = navItems.filter(item => {
     if (!user || !user.roles) return false;
-    return user.roles.some(role => item.roles.includes(role));
+    const userRolesLower = user.roles.map(r => r.toLowerCase());
+    const itemRolesLower = item.roles.map(r => r.toLowerCase());
+    return userRolesLower.some(role => itemRolesLower.includes(role));
   });
 
   return (

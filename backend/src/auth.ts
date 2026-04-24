@@ -88,6 +88,8 @@ export const requireAuth = (req: Request, res: Response, next: NextFunction) => 
       ...(decoded.roles || [])
     ]));
     
+    console.log(`[AUTH] Token verified for: ${decoded.preferred_username}. Roles: [${roles.join(', ')}]`);
+
     req.user = {
       sub: decoded.sub,
       preferred_username: decoded.preferred_username,

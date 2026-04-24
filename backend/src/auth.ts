@@ -61,17 +61,35 @@ export const requireAuth = (req: Request, res: Response, next: NextFunction) => 
   const token = authHeader.split(' ')[1];
   console.log(`[AUTH] Verifying token...`);
 
+  const keycloakUrl = process.env.KEYCLOAK_URL?.replace(/\/$/, '');
+  const expectedIssuer = `${keycloakUrl}/realms/${process.env.KEYCLOAK_REALM}`;
+  const expectedAudience = process.env.KEYCLOAK_CLIENT_ID;
+
   jwt.verify(token, getKey, {
-    audience: process.env.KEYCLOAK_CLIENT_ID,
-    issuer: `${process.env.KEYCLOAK_URL}/realms/${process.env.KEYCLOAK_REALM}`
+    audience: expectedAudience,
+    issuer: expectedIssuer
   }, (err, decoded: any) => {
     if (err) {
       console.error('[AUTH] Token verification failed:', err.message);
+      
+      // Enhanced logging for troubleshooting
+      const decodedPayload = jwt.decode(token) as any;
+      if (decodedPayload) {
+        console.error('[AUTH] Debugging Info (Token vs Expected):');
+        console.error(`  - Issuer:   ${decodedPayload.iss} vs ${expectedIssuer}`);
+        console.error(`  - Audience: ${decodedPayload.aud} vs ${expectedAudience}`);
+      } else {
+        console.error('[AUTH] Token could not even be decoded.');
+      }
+      
       return res.status(401).json({ error: 'Invalid token' });
     }
 
-    // Keycloak typically puts roles in realm_access.roles
-    const roles = decoded.realm_access?.roles || [];
+    // Keycloak typically puts roles in realm_access.roles, but we check both common locations
+    const roles = Array.from(new Set([
+      ...(decoded.realm_access?.roles || []),
+      ...(decoded.roles || [])
+    ]));
     
     req.user = {
       sub: decoded.sub,

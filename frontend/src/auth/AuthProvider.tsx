@@ -51,7 +51,10 @@ const RealAuthProvider: React.FC<{ children: React.ReactNode }> = ({ children })
     user: auth.user ? {
       name: auth.user.profile.preferred_username || auth.user.profile.name || 'User',
       email: auth.user.profile.email || '',
-      roles: (auth.user.profile as any).realm_access?.roles || []
+      roles: Array.from(new Set([
+        ...((auth.user.profile as any).realm_access?.roles || []),
+        ...((auth.user.profile as any).roles || [])
+      ]))
     } : null,
     token: auth.user?.access_token || null,
     login: () => auth.signinRedirect(),

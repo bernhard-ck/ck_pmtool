@@ -4,8 +4,8 @@ import PhoneInput from 'react-phone-number-input';
 import 'react-phone-number-input/style.css';
 import { 
   UserPlus, Mail, Phone, UserCheck, X, Search, Tag as TagIcon, 
-  Trash2, Edit3, Save, FileText, Truck, IdCard, ChefHat, Shirt, 
-  Plus, LayoutGrid, List as ListIcon, Filter, ArrowUpDown, Archive, RotateCcw,
+  Trash2, Edit3, FileText, Truck, IdCard, ChefHat, 
+  Plus, LayoutGrid, List as ListIcon, ArrowUpDown, Archive, RotateCcw,
   Cake, Fingerprint, CreditCard, Home, Globe, Share2, MapPin, Check, Briefcase, Building2, Star, DollarSign
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
@@ -132,7 +132,7 @@ const CrewList: React.FC = () => {
   const [globalCats, setGlobalCats] = useState<string[]>([]);
   const [globalSkills, setGlobalSkills] = useState<string[]>([]);
   const [allCompanies, setAllCompanies] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'tile' | 'list'>('tile');
   const [searchTerm, setSearchTerm] = useState('');
   const [companySearchTerm, setCompanySearchTerm] = useState('');
@@ -154,7 +154,7 @@ const CrewList: React.FC = () => {
   const [selectedMember, setSelectedMember] = useState<CrewMember | null>(null);
 
   const initialFormState = {
-    firstName: '', middleName: '', lastName: '', displayName: '', pronouns: '', birthday: '', type: 'INTERNAL' as const,
+    firstName: '', middleName: '', lastName: '', displayName: '', pronouns: '', birthday: '', type: 'INTERNAL' as 'INTERNAL' | 'FREELANCER' | 'PARTNER_STAFF',
     emails: [{ label: 'Work', email: '' }],
     phones: [{ label: 'Mobile', number: '' }],
     addresses: [{ label: 'Home', street: '', city: '', postalCode: '', country: 'Belgium', isHomebase: true }],

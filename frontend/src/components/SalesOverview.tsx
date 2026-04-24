@@ -3,7 +3,7 @@ import axios from 'axios';
 import { API_URL } from '../api';
 import { 
   Search, Filter, Building2, FileText, 
-  DollarSign, Plus, Trash2, Edit3, Save,
+  DollarSign, Plus, Trash2, Edit3,
   ChevronDown, Loader2, CreditCard, ArrowUpDown
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';

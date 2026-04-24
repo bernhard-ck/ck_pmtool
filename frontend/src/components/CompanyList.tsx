@@ -2,8 +2,8 @@ import React, { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
 import { 
   Building2, Mail, Phone, Globe, X, Search, Plus, LayoutGrid, 
-  List as ListIcon, Trash2, Edit3, Archive, RotateCcw, Save, 
-  MapPin, Share2, Users, Briefcase, Contact2, ShieldCheck, ArrowUpDown, FileText, Check, Star
+  List as ListIcon, Trash2, Edit3, Archive, RotateCcw, 
+  MapPin, Users, Contact2, ArrowUpDown, FileText, Check, Star
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { API_URL } from '../api';
@@ -31,41 +31,13 @@ interface Company {
   linkedin?: string;
   taxId?: string;
   taxIdRegion: string;
+  notes?: string;
   archived: boolean;
   rating: number;
   contacts: CompanyContact[];
   crewMembers: { id: number; firstName: string; lastName: string; displayName?: string }[];
   createdAt: string;
 }
-
-const EuropeanNumberInput: React.FC<{
-  value: any;
-  onChange: (val: string) => void;
-  placeholder?: string;
-  className?: string;
-}> = ({ value, onChange, placeholder, className }) => {
-  const [displayValue, setDisplayValue] = useState(String(value ?? '').replace('.', ','));
-
-  useEffect(() => {
-    setDisplayValue(String(value ?? '').replace('.', ','));
-  }, [value]);
-
-  return (
-    <input
-      type="text"
-      className={className}
-      placeholder={placeholder}
-      value={displayValue}
-      onChange={(e) => {
-        const val = e.target.value;
-        if (/^[0-9]*[.,]?[0-9]*$/.test(val) || val === '') {
-          setDisplayValue(val);
-          onChange(val);
-        }
-      }}
-    />
-  );
-};
 
 const CompanyList: React.FC = () => {
   const { user } = useAuth();
@@ -88,7 +60,7 @@ const CompanyList: React.FC = () => {
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
 
   const initialFormState = {
-    name: '', type: 'BOTH' as const,
+    name: '', type: 'BOTH' as 'CLIENT' | 'SUPPLIER' | 'BOTH',
     addressStreet: '', addressCity: '', addressZip: '', addressCountry: 'Belgium',
     phone: '', email: '', website: '', instagram: '', linkedin: '',
     taxId: '', taxIdRegion: 'EU', notes: '', rating: 0,

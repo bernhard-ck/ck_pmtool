@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
-import { Tag as TagIcon, UserCheck, Merge, Trash2, Search, Settings as SettingsIcon, Cloud, Save, ShieldCheck } from 'lucide-react';
+import { Settings as SettingsIcon, Cloud, Save, ShieldCheck } from 'lucide-react';
 import { API_URL } from '../api';
 
 const Settings: React.FC = () => {

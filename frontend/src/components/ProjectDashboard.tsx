@@ -3,9 +3,9 @@ import axios from 'axios';
 import { 
   Briefcase, Calendar, FolderOpen, Plus, X, Trash2, ArrowUpDown, MapPin, Edit3, Save, 
   ExternalLink, LayoutGrid, List as ListIcon, Filter, Search, Archive, Tag as TagIcon, 
-  RotateCcw, FileText, Users as UsersIcon, ShoppingBag, Package, Clock, CheckCircle, 
-  XCircle, Upload, Loader2, Cloud, Minus, ChevronDown, ChevronUp, UserPlus, Check, Building2,
-  Image as ImageIcon, FileAudio, FileVideo, Download, Eye, File, Folder, MessageSquare, AlertCircle, CheckSquare, Smile, Frown, HelpCircle, Heart, Star, Truck, ChefHat, IdCard, DollarSign
+  RotateCcw, FileText, Users as UsersIcon, ShoppingBag, Package, 
+  Upload, Loader2, Cloud, Minus, UserPlus, Check, Building2,
+  Image as ImageIcon, FileAudio, FileVideo, Download, Eye, File, Folder, MessageSquare, AlertCircle, CheckSquare, Smile, Frown, HelpCircle, Heart, Star, DollarSign
 } from 'lucide-react';
 import LocationInput from './LocationInput';
 import { useAuth } from '../auth/AuthProvider';
@@ -346,7 +346,7 @@ const ProjectDashboard: React.FC = () => {
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   const [activeTab, setActiveTab] = useState<ProjectTab>('info');
   const [viewMode, setViewMode] = useState<'tile' | 'list'>('tile');
-  const [sortBy, setSortBy] = useState<'name' | 'date' | 'status'>('date');
+  const [sortBy] = useState<'name' | 'date' | 'status'>('date');
   const [filterStatus, setFilterStatus] = useState<string>('All');
   const [filterTag, setFilterTag] = useState<string>('All');
   const [searchTerm, setSearchTerm] = useState('');
@@ -440,19 +440,16 @@ const ProjectDashboard: React.FC = () => {
   const handleAddExpense = async (e: React.FormEvent) => {
     e.preventDefault(); if (!selectedProject || !newExpense.vendor || !newExpense.amount) return;
     try {
-      await axios.post(`${API_URL}/api/projects/${selectedProject.id}/expenses`, newExpense);
+      if (editingExpenseId) {
+        await axios.put(`${API_URL}/api/expenses/${editingExpenseId}`, newExpense);
+      } else {
+        await axios.post(`${API_URL}/api/projects/${selectedProject.id}/expenses`, newExpense);
+      }
       setIsAddingExpense(false);
+      setEditingExpenseId(null);
       setNewExpense({ vendor: '', description: '', amount: '', date: new Date().toISOString().split('T')[0], budgetLineId: '' });
       if (selectedProject) handleViewDetails(selectedProject.id, true);
-    } catch (error) { alert('Failed to add expense'); }
-  };
-
-  const handleUpdateExpense = async (id: number, data: any) => {
-    try {
-      await axios.put(`${API_URL}/api/expenses/${id}`, data);
-      setEditingExpenseId(null);
-      if (selectedProject) handleViewDetails(selectedProject.id, true);
-    } catch (error) { alert('Update failed'); }
+    } catch (error) { alert('Failed to save expense'); }
   };
 
   const handleDeleteExpense = async (id: number) => {
@@ -560,13 +557,6 @@ const ProjectDashboard: React.FC = () => {
     } catch (error) { console.error(error); }
   };
 
-  const fetchCrew = useCallback(async () => {
-    try {
-      const res = await axios.get(`${API_URL}/api/crew`);
-      setAllCrew(res.data);
-    } catch (error) { console.error(error); }
-  }, []);
-
   const fetchPhases = async () => {
     try { const res = await axios.get(`${API_URL}/api/settings/phases`); setGlobalPhases(res.data); } catch (error) { console.error(error); }
   };
@@ -632,11 +622,6 @@ const ProjectDashboard: React.FC = () => {
       await axios.put(`${API_URL}/api/projects/${project.id}`, { archived: !project.archived });
       fetchProjects(); if (isDetailsOpen) setIsDetailsOpen(false);
     } catch (error) { alert('Failed.'); }
-  };
-
-  const handleDeleteProject = async (id: number) => {
-    if (!window.confirm('Delete permanently?')) return;
-    try { await axios.delete(`${API_URL}/api/projects/${id}`); fetchProjects(); } catch (error) { console.error(error); }
   };
 
   const handleViewDetails = async (id: number, keepTab = false) => {
@@ -1818,12 +1803,12 @@ const ProjectDashboard: React.FC = () => {
                                                           value={editingBookingData.rateCardId || ''}
                                                           onChange={(e) => {
                                                             const id = parseInt(e.target.value);
-                                                            const card = booking.crewMember?.rateCards?.find(rc => rc.id === id);
+                                                            const card = booking.crewMember?.rateCards?.find((rc: any) => rc.id === id);
                                                             setEditingBookingData({...editingBookingData, rateCardId: id, rateCard: card});
                                                           }}
                                                         >
                                                           <option value="" disabled>Choose a card...</option>
-                                                          {booking.crewMember?.rateCards?.map(rc => (
+                                                          {booking.crewMember?.rateCards?.map((rc: any) => (
                                                             <option key={rc.id} value={rc.id}>
                                                               {rc.title || 'Untitled Card'} (€{rc.rate10hr}/10h)
                                                             </option>
@@ -2231,10 +2216,18 @@ const ProjectDashboard: React.FC = () => {
                       >
                         {isAddingBudgetLine ? <X size={16} /> : <Plus size={16} />} {isAddingBudgetLine ? 'Cancel' : 'New Budget Line'}
                       </button>
-                      <button 
-                        onClick={() => { setIsAddingExpense(!isAddingExpense); setIsAddingBudgetLine(false); }}
+                      <button
+                        onClick={() => { 
+                          setIsAddingExpense(!isAddingExpense); 
+                          setIsAddingBudgetLine(false); 
+                          if (isAddingExpense) {
+                            setEditingExpenseId(null);
+                            setNewExpense({ vendor: '', description: '', amount: '', date: new Date().toISOString().split('T')[0], budgetLineId: '' });
+                          }
+                        }}
                         className="bg-amber-600 text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-3 hover:bg-amber-700 transition shadow-xl shadow-amber-100"
                       >
+
                         {isAddingExpense ? <X size={16} /> : <Plus size={16} />} {isAddingExpense ? 'Cancel' : 'Record Expense'}
                       </button>
                     </div>
@@ -2354,7 +2347,7 @@ const ProjectDashboard: React.FC = () => {
                         </div>
                       </div>
                       <div className="flex justify-end pt-4">
-                        <button type="submit" className="bg-amber-600 text-white px-12 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] shadow-lg hover:bg-amber-700 transition">Record Expense</button>
+                        <button type="submit" className="bg-amber-600 text-white px-12 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] shadow-lg hover:bg-amber-700 transition">{editingExpenseId ? 'Update Expense' : 'Record Expense'}</button>
                       </div>
                     </form>
                   )}

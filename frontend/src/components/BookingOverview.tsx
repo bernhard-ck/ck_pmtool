@@ -4,16 +4,12 @@ import { API_URL } from '../api';
 import { 
   Users, 
   Plus, 
-  CheckCircle, 
   Clock, 
-  XCircle, 
   UserPlus, 
   Trash2,
   ChevronDown,
-  ChevronUp,
   Search,
   Calendar,
-  Briefcase,
   X,
   Edit3,
   Star,
@@ -614,7 +610,6 @@ const BookingOverview: React.FC = () => {
               ) : (
                 (selectedProject.positions || []).map((pos) => {
                   const confirmedCount = (pos.bookings || []).filter(b => b.status === 'CONFIRMED').length;
-                  const fillRate = Math.round((confirmedCount / (pos.quantity || 1)) * 100);
                   const positionTotal = (pos.bookings || []).reduce((acc, b) => acc + calculateBookingTotal(b), 0);
                   const isEditingPosition = editingPositionId === pos.id;
 

@@ -6,6 +6,7 @@ import {
   MapPin, Share2, Users, Briefcase, Contact2, ShieldCheck, ArrowUpDown, FileText, Check, Star
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
+import { API_URL } from '../api';
 
 interface CompanyContact {
   id?: number;
@@ -100,7 +101,7 @@ const CompanyList: React.FC = () => {
   const fetchCompanies = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await axios.get('http://localhost:3001/api/companies', {
+      const response = await axios.get(`${API_URL}/api/companies`, {
         params: { search: searchTerm, type: filterType, archived: showArchived }
       });
       setCompanies(response.data);
@@ -110,7 +111,7 @@ const CompanyList: React.FC = () => {
   useEffect(() => {
     const fetchInit = async () => {
       try {
-        const crewRes = await axios.get('http://localhost:3001/api/crew');
+        const crewRes = await axios.get(`${API_URL}/api/crew`);
         setAllCrew(crewRes.data);
       } catch (error) { console.error(error); }
     };
@@ -121,7 +122,7 @@ const CompanyList: React.FC = () => {
   const handleCreateCompany = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await axios.post('http://localhost:3001/api/companies', {
+      await axios.post(`${API_URL}/api/companies`, {
         ...formData,
         contacts: formData.contacts.filter(c => c.name)
       });
@@ -135,13 +136,13 @@ const CompanyList: React.FC = () => {
     e.preventDefault();
     if (!selectedCompany) return;
     try {
-      await axios.put(`http://localhost:3001/api/companies/${selectedCompany.id}`, {
+      await axios.put(`${API_URL}/api/companies/${selectedCompany.id}`, {
         ...formData,
         contacts: formData.contacts.filter(c => c.name)
       });
       setIsEditMode(false);
       fetchCompanies();
-      const res = await axios.get(`http://localhost:3001/api/companies/${selectedCompany.id}`);
+      const res = await axios.get(`${API_URL}/api/companies/${selectedCompany.id}`);
       setSelectedCompany(res.data);
     } catch (error) { alert('Update failed.'); }
   };
@@ -166,7 +167,7 @@ const CompanyList: React.FC = () => {
 
   const toggleArchive = async (company: Company) => {
     try {
-      await axios.put(`http://localhost:3001/api/companies/${company.id}`, { archived: !company.archived });
+      await axios.put(`${API_URL}/api/companies/${company.id}`, { archived: !company.archived });
       fetchCompanies();
       if (isDetailsOpen) setIsDetailsOpen(false);
     } catch (error) { alert('Failed.'); }
@@ -175,7 +176,7 @@ const CompanyList: React.FC = () => {
   const handleDelete = async (id: number) => {
     if (!window.confirm('Delete company permanently?')) return;
     try {
-      await axios.delete(`http://localhost:3001/api/companies/${id}`);
+      await axios.delete(`${API_URL}/api/companies/${id}`);
       setIsDetailsOpen(false);
       fetchCompanies();
     } catch (error) { alert('Error.'); }

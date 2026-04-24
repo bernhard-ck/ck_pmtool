@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import LocationInput from './LocationInput';
 import { useAuth } from '../auth/AuthProvider';
+import { API_URL } from '../api';
 
 interface ProjectDate { id?: number; label: string; startDate: string; endDate: string; }
 interface ProjectNeed { id: number; name: string; quantity: number; category: string; subCategory?: string; location?: string; fromDate?: string; untilDate?: string; }
@@ -376,7 +377,7 @@ const ProjectDashboard: React.FC = () => {
   const handleAddLink = async (e: React.FormEvent) => {
     e.preventDefault(); if (!selectedProject || !newLink.url) return;
     try {
-      await axios.post(`http://localhost:3001/api/projects/${selectedProject.id}/links`, newLink);
+      await axios.post(`${API_URL}/api/projects/${selectedProject.id}/links`, newLink);
       setIsAddingLink(false); setNewLink({ url: '', title: '', sticky: false });
       handleViewDetails(selectedProject.id, true);
     } catch (error) { alert('Failed to add link.'); }
@@ -384,7 +385,7 @@ const ProjectDashboard: React.FC = () => {
 
   const handleUpdateLink = async (id: number, data: any, closeMode = true) => {
     try {
-      await axios.put(`http://localhost:3001/api/links/${id}`, data);
+      await axios.put(`${API_URL}/api/links/${id}`, data);
       if (closeMode) {
         setEditingLinkId(null);
         setTempEditingLink({});
@@ -396,7 +397,7 @@ const ProjectDashboard: React.FC = () => {
   const handleDeleteLink = async (id: number) => {
     if (!window.confirm('Delete this link?')) return;
     try {
-      await axios.delete(`http://localhost:3001/api/links/${id}`);
+      await axios.delete(`${API_URL}/api/links/${id}`);
       if (selectedProject) handleViewDetails(selectedProject.id, true);
     } catch (error) { alert('Delete failed'); }
   };
@@ -413,7 +414,7 @@ const ProjectDashboard: React.FC = () => {
   const handleAddBudgetLine = async (e: React.FormEvent) => {
     e.preventDefault(); if (!selectedProject || !newBudgetLine.name) return;
     try {
-      await axios.post(`http://localhost:3001/api/projects/${selectedProject.id}/budget-lines`, newBudgetLine);
+      await axios.post(`${API_URL}/api/projects/${selectedProject.id}/budget-lines`, newBudgetLine);
       setIsAddingBudgetLine(false);
       setNewBudgetLine({ name: '', category: 'General', estimatedCost: '', workCost: '', isHidden: false });
       if (selectedProject) handleViewDetails(selectedProject.id, true);
@@ -422,7 +423,7 @@ const ProjectDashboard: React.FC = () => {
 
   const handleUpdateBudgetLine = async (id: number, data: any) => {
     try {
-      await axios.put(`http://localhost:3001/api/budget-lines/${id}`, data);
+      await axios.put(`${API_URL}/api/budget-lines/${id}`, data);
       setEditingBudgetLineId(null);
       if (selectedProject) handleViewDetails(selectedProject.id, true);
     } catch (error) { alert('Update failed'); }
@@ -431,7 +432,7 @@ const ProjectDashboard: React.FC = () => {
   const handleDeleteBudgetLine = async (id: number) => {
     if (!window.confirm('Delete this budget line? This will unlink associated expenses.')) return;
     try {
-      await axios.delete(`http://localhost:3001/api/budget-lines/${id}`);
+      await axios.delete(`${API_URL}/api/budget-lines/${id}`);
       if (selectedProject) handleViewDetails(selectedProject.id, true);
     } catch (error) { alert('Delete failed'); }
   };
@@ -439,7 +440,7 @@ const ProjectDashboard: React.FC = () => {
   const handleAddExpense = async (e: React.FormEvent) => {
     e.preventDefault(); if (!selectedProject || !newExpense.vendor || !newExpense.amount) return;
     try {
-      await axios.post(`http://localhost:3001/api/projects/${selectedProject.id}/expenses`, newExpense);
+      await axios.post(`${API_URL}/api/projects/${selectedProject.id}/expenses`, newExpense);
       setIsAddingExpense(false);
       setNewExpense({ vendor: '', description: '', amount: '', date: new Date().toISOString().split('T')[0], budgetLineId: '' });
       if (selectedProject) handleViewDetails(selectedProject.id, true);
@@ -448,7 +449,7 @@ const ProjectDashboard: React.FC = () => {
 
   const handleUpdateExpense = async (id: number, data: any) => {
     try {
-      await axios.put(`http://localhost:3001/api/expenses/${id}`, data);
+      await axios.put(`${API_URL}/api/expenses/${id}`, data);
       setEditingExpenseId(null);
       if (selectedProject) handleViewDetails(selectedProject.id, true);
     } catch (error) { alert('Update failed'); }
@@ -457,7 +458,7 @@ const ProjectDashboard: React.FC = () => {
   const handleDeleteExpense = async (id: number) => {
     if (!window.confirm('Delete this expense?')) return;
     try {
-      await axios.delete(`http://localhost:3001/api/expenses/${id}`);
+      await axios.delete(`${API_URL}/api/expenses/${id}`);
       if (selectedProject) handleViewDetails(selectedProject.id, true);
     } catch (error) { alert('Delete failed'); }
   };
@@ -470,7 +471,7 @@ const ProjectDashboard: React.FC = () => {
     setIsExporting(true);
     setIsExportDropdownOpen(false);
     try {
-      await axios.post(`http://localhost:3001/api/projects/${selectedProject.id}/exports`, { type });
+      await axios.post(`${API_URL}/api/projects/${selectedProject.id}/exports`, { type });
       if (selectedProject) handleViewDetails(selectedProject.id, true);
     } catch (error) {
       alert('Export failed');
@@ -481,7 +482,7 @@ const ProjectDashboard: React.FC = () => {
 
   const handleDownloadExport = async (id: number, filename: string) => {
     try {
-      const response = await axios.get(`http://localhost:3001/api/exports/${id}/download`, {
+      const response = await axios.get(`${API_URL}/api/exports/${id}/download`, {
         responseType: 'blob'
       });
       const url = window.URL.createObjectURL(new Blob([response.data]));
@@ -505,7 +506,7 @@ const ProjectDashboard: React.FC = () => {
   const handleAddDebrief = async (e: React.FormEvent) => {
     e.preventDefault(); if (!selectedProject || !newDebrief.content) return;
     try {
-      await axios.post(`http://localhost:3001/api/projects/${selectedProject.id}/debriefs`, newDebrief);
+      await axios.post(`${API_URL}/api/projects/${selectedProject.id}/debriefs`, newDebrief);
       setIsAddingDebrief(false); setNewDebrief({ content: '', category: 'general', sentiment: 'neutral', important: false });
       handleViewDetails(selectedProject.id, true);
     } catch (error) { alert('Failed.'); }
@@ -513,7 +514,7 @@ const ProjectDashboard: React.FC = () => {
 
   const handleUpdateDebrief = async (id: number, data: any, closeMode = true) => {
     try {
-      await axios.put(`http://localhost:3001/api/debriefs/${id}`, data);
+      await axios.put(`${API_URL}/api/debriefs/${id}`, data);
       if (closeMode) {
         setEditingDebriefId(null);
         setTempEditingDebrief({});
@@ -525,7 +526,7 @@ const ProjectDashboard: React.FC = () => {
   const handleDeleteDebrief = async (id: number) => {
     if (!window.confirm('Delete debrief entry?')) return;
     try {
-      await axios.delete(`http://localhost:3001/api/debriefs/${id}`);
+      await axios.delete(`${API_URL}/api/debriefs/${id}`);
       if (selectedProject) handleViewDetails(selectedProject.id, true);
     } catch (error) { alert('Delete failed'); }
   };
@@ -543,7 +544,7 @@ const ProjectDashboard: React.FC = () => {
   const fetchProjects = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await axios.get('http://localhost:3001/api/projects', { params: { search: searchTerm, status: filterStatus, tag: filterTag, archived: showArchived } });
+      const response = await axios.get(`${API_URL}/api/projects`, { params: { search: searchTerm, status: filterStatus, tag: filterTag, archived: showArchived } });
       setProjects(response.data);
     } catch (error) { console.error(error); } finally { setLoading(false); }
   }, [searchTerm, filterStatus, filterTag, showArchived]);
@@ -551,8 +552,8 @@ const ProjectDashboard: React.FC = () => {
   const fetchSuggestions = async () => {
     try { 
       const [needsRes, skillsRes] = await Promise.all([
-        axios.get('http://localhost:3001/api/settings/needs/suggestions'),
-        axios.get('http://localhost:3001/api/settings/skills')
+        axios.get(`${API_URL}/api/settings/needs/suggestions`),
+        axios.get(`${API_URL}/api/settings/skills`)
       ]);
       setNeedsSuggestions(needsRes.data); 
       setGlobalSkills(skillsRes.data.map((s: any) => s.name));
@@ -561,18 +562,18 @@ const ProjectDashboard: React.FC = () => {
 
   const fetchCrew = useCallback(async () => {
     try {
-      const res = await axios.get('http://localhost:3001/api/crew');
+      const res = await axios.get(`${API_URL}/api/crew`);
       setAllCrew(res.data);
     } catch (error) { console.error(error); }
   }, []);
 
   const fetchPhases = async () => {
-    try { const res = await axios.get('http://localhost:3001/api/settings/phases'); setGlobalPhases(res.data); } catch (error) { console.error(error); }
+    try { const res = await axios.get(`${API_URL}/api/settings/phases`); setGlobalPhases(res.data); } catch (error) { console.error(error); }
   };
 
   const fetchProjectFiles = useCallback(async (projectId: number, subPath: string = '') => {
     try {
-      const res = await axios.get(`http://localhost:3001/api/projects/${projectId}/documents`, {
+      const res = await axios.get(`${API_URL}/api/projects/${projectId}/documents`, {
         params: { subPath }
       });
       setProjectFiles(res.data);
@@ -598,8 +599,8 @@ const ProjectDashboard: React.FC = () => {
     const fetchInit = async () => {
       try { 
         const [crewRes, compRes] = await Promise.all([
-          axios.get('http://localhost:3001/api/crew'),
-          axios.get('http://localhost:3001/api/companies')
+          axios.get(`${API_URL}/api/crew`),
+          axios.get(`${API_URL}/api/companies`)
         ]);
         setAllCrew(crewRes.data);
         setAllCompanies(compRes.data);
@@ -613,7 +614,7 @@ const ProjectDashboard: React.FC = () => {
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await axios.post('http://localhost:3001/api/projects', formData);
+      await axios.post(`${API_URL}/api/projects`, formData);
       setIsModalOpen(false); setFormData(initialFormState); fetchProjects();
     } catch (error: any) { alert("Failed to create project"); }
   };
@@ -621,26 +622,26 @@ const ProjectDashboard: React.FC = () => {
   const handleUpdateProject = async (e: React.FormEvent) => {
     e.preventDefault(); if (!selectedProject) return;
     try {
-      await axios.put(`http://localhost:3001/api/projects/${selectedProject.id}`, formData);
+      await axios.put(`${API_URL}/api/projects/${selectedProject.id}`, formData);
       setIsEditMode(false); handleViewDetails(selectedProject.id, true); fetchProjects();
     } catch (error) { alert('Failed.'); }
   };
 
   const toggleArchiveProject = async (project: Project) => {
     try {
-      await axios.put(`http://localhost:3001/api/projects/${project.id}`, { archived: !project.archived });
+      await axios.put(`${API_URL}/api/projects/${project.id}`, { archived: !project.archived });
       fetchProjects(); if (isDetailsOpen) setIsDetailsOpen(false);
     } catch (error) { alert('Failed.'); }
   };
 
   const handleDeleteProject = async (id: number) => {
     if (!window.confirm('Delete permanently?')) return;
-    try { await axios.delete(`http://localhost:3001/api/projects/${id}`); fetchProjects(); } catch (error) { console.error(error); }
+    try { await axios.delete(`${API_URL}/api/projects/${id}`); fetchProjects(); } catch (error) { console.error(error); }
   };
 
   const handleViewDetails = async (id: number, keepTab = false) => {
     try {
-      const response = await axios.get(`http://localhost:3001/api/projects/${id}`);
+      const response = await axios.get(`${API_URL}/api/projects/${id}`);
       const project = response.data; 
       if (!project) return;
       
@@ -691,7 +692,7 @@ const ProjectDashboard: React.FC = () => {
       return;
     }
     try {
-      await axios.post(`http://localhost:3001/api/projects/${selectedProject.id}/needs`, newNeed);
+      await axios.post(`${API_URL}/api/projects/${selectedProject.id}/needs`, newNeed);
       setIsAddingNeed(false); setNewNeed({ name: '', quantity: 1, category: '', subCategory: '', location: '', fromDate: '', untilDate: '' });
       handleViewDetails(selectedProject.id, true); fetchSuggestions();
     } catch (error) { alert('Failed.'); }
@@ -703,7 +704,7 @@ const ProjectDashboard: React.FC = () => {
       return;
     }
     try {
-      await axios.put(`http://localhost:3001/api/needs/${id}`, data);
+      await axios.put(`${API_URL}/api/needs/${id}`, data);
       setEditingNeedId(null);
       if (selectedProject) handleViewDetails(selectedProject.id, true);
     } catch (error) { alert('Update failed'); }
@@ -738,7 +739,7 @@ const ProjectDashboard: React.FC = () => {
     }
 
     try {
-      await axios.put(`http://localhost:3001/api/needs/${need.id}`, { 
+      await axios.put(`${API_URL}/api/needs/${need.id}`, { 
         [field]: newDateStr,
         [otherField]: otherValue ? otherValue.split('T')[0] : null 
       });
@@ -748,7 +749,7 @@ const ProjectDashboard: React.FC = () => {
 
   const handleDeleteNeed = async (id: number) => {
     if (!window.confirm('Delete?')) return;
-    try { await axios.delete(`http://localhost:3001/api/needs/${id}`); if (selectedProject) handleViewDetails(selectedProject.id, true); } catch (error) { alert('Failed.'); }
+    try { await axios.delete(`${API_URL}/api/needs/${id}`); if (selectedProject) handleViewDetails(selectedProject.id, true); } catch (error) { alert('Failed.'); }
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement> | null, droppedFile?: File) => {
@@ -761,7 +762,7 @@ const ProjectDashboard: React.FC = () => {
     uploadFormData.append('subPath', currentPath);
     setUploading(true);
     try {
-      await axios.post(`http://localhost:3001/api/projects/${selectedProject.id}/documents`, uploadFormData, { headers: { 'Content-Type': 'multipart/form-data' } });
+      await axios.post(`${API_URL}/api/projects/${selectedProject.id}/documents`, uploadFormData, { headers: { 'Content-Type': 'multipart/form-data' } });
       fetchProjectFiles(selectedProject.id, currentPath);
     } catch (error: any) { alert("Upload failed"); } finally { setUploading(false); }
   };
@@ -776,7 +777,7 @@ const ProjectDashboard: React.FC = () => {
         mealExpenses: typeof data.mealExpenses === 'string' ? parseFloat(data.mealExpenses.replace(',', '.')) : data.mealExpenses,
         otherExpenses: typeof data.otherExpenses === 'string' ? parseFloat(data.otherExpenses.replace(',', '.')) : data.otherExpenses,
       };
-      await axios.patch(`http://localhost:3001/api/bookings/${bookingId}`, sanitizedData); 
+      await axios.patch(`${API_URL}/api/bookings/${bookingId}`, sanitizedData); 
       setEditingBookingId(null);
       if (selectedProject) handleViewDetails(selectedProject.id, true); 
     } catch (error) { console.error(error); }
@@ -784,7 +785,7 @@ const ProjectDashboard: React.FC = () => {
 
   const handleUpdatePosition = async (positionId: number, data: any) => {
     try {
-      await axios.patch(`http://localhost:3001/api/positions/${positionId}`, data);
+      await axios.patch(`${API_URL}/api/positions/${positionId}`, data);
       setEditingPositionId(null);
       if (selectedProject) handleViewDetails(selectedProject.id, true);
     } catch (error) { console.error(error); }
@@ -793,19 +794,19 @@ const ProjectDashboard: React.FC = () => {
   const handleDeletePosition = async (id: number) => {
     if (!window.confirm('Delete this position and all its bookings?')) return;
     try {
-      await axios.delete(`http://localhost:3001/api/positions/${id}`);
+      await axios.delete(`${API_URL}/api/positions/${id}`);
       if (selectedProject) handleViewDetails(selectedProject.id, true);
     } catch (error) { console.error(error); }
   };
 
   const handleAllocateCrew = async (positionId: number, crewMemberId: number) => {
-    try { await axios.post(`http://localhost:3001/api/positions/${positionId}/book`, { crewMemberId, status: 'PROPOSED' }); if (selectedProject) handleViewDetails(selectedProject.id, true); } catch (error) { console.error(error); }
+    try { await axios.post(`${API_URL}/api/positions/${positionId}/book`, { crewMemberId, status: 'PROPOSED' }); if (selectedProject) handleViewDetails(selectedProject.id, true); } catch (error) { console.error(error); }
   };
   const handleAddPosition = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedProject || !newPositionData.role) return;
     try {
-      await axios.post(`http://localhost:3001/api/projects/${selectedProject.id}/positions`, newPositionData);
+      await axios.post(`${API_URL}/api/projects/${selectedProject.id}/positions`, newPositionData);
       setIsAddingPosition(false);
       setNewPositionData({ role: '', quantity: 1, startDate: '', endDate: '', budgetLineId: '' } as any);
       handleViewDetails(selectedProject.id, true);
@@ -1230,7 +1231,7 @@ const ProjectDashboard: React.FC = () => {
                         {projectFiles.map((file, i) => {
                           const isFile = file.type === 'file';
                           const isImage = isFile && /\.(jpg|jpeg|png|webp|gif)$/i.test(file.basename);
-                          const downloadUrl = isFile ? `http://localhost:3001/api/projects/${selectedProject.id}/documents/download?filePath=${encodeURIComponent(file.filename)}` : '#';
+                          const downloadUrl = isFile ? `${API_URL}/api/projects/${selectedProject.id}/documents/download?filePath=${encodeURIComponent(file.filename)}` : '#';
                           const forceDownloadUrl = downloadUrl + '&download=true';
 
                           const getFileIcon = (fileItem: any) => {
@@ -1969,7 +1970,7 @@ const ProjectDashboard: React.FC = () => {
                                               onClick={async () => {
                                                 if(window.confirm('Remove this booking?')) {
                                                   try {
-                                                    await axios.delete(`http://localhost:3001/api/bookings/${booking.id}`);
+                                                    await axios.delete(`${API_URL}/api/bookings/${booking.id}`);
                                                     handleViewDetails(selectedProject.id, true);
                                                   } catch(e) { alert('Failed to remove'); }
                                                 }

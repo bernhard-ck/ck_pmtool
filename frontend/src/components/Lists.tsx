@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
+import { API_URL } from '../api';
 import { Tag as TagIcon, UserCheck, Merge, Trash2, Search, List as ListIcon, ShoppingBag, Filter, Calendar } from 'lucide-react';
 
 const Lists: React.FC = () => {
@@ -24,10 +25,10 @@ const Lists: React.FC = () => {
     setLoading(true);
     try {
       const [catRes, skillRes, needsSugRes, phasesRes] = await Promise.all([
-        axios.get('http://localhost:3001/api/settings/categories'),
-        axios.get('http://localhost:3001/api/settings/skills'),
-        axios.get('http://localhost:3001/api/settings/needs/suggestions'),
-        axios.get('http://localhost:3001/api/settings/phases')
+        axios.get(`${API_URL}/api/settings/categories`),
+        axios.get(`${API_URL}/api/settings/skills`),
+        axios.get(`${API_URL}/api/settings/needs/suggestions`),
+        axios.get(`${API_URL}/api/settings/phases`)
       ]);
       setCrewCategories(catRes.data);
       setCrewSkills(skillRes.data);
@@ -53,7 +54,7 @@ const Lists: React.FC = () => {
         targetName: typeof mergeTarget === 'string' ? mergeTarget : mergeTarget.name
       };
 
-      await axios.post(`http://localhost:3001/api/settings/${activeTab}/merge`, payload);
+      await axios.post(`${API_URL}/api/settings/${activeTab}/merge`, payload);
       setMergeSource(null);
       setMergeTarget(null);
       fetchData();

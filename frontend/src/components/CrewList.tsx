@@ -9,6 +9,7 @@ import {
   Cake, Fingerprint, CreditCard, Home, Globe, Share2, MapPin, Check, Briefcase, Building2, Star, DollarSign
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
+import { API_URL } from '../api';
 
 interface CrewEmail { id?: number; label: string; email: string; }
 interface CrewPhone { id?: number; label: string; number: string; }
@@ -170,7 +171,7 @@ const CrewList: React.FC = () => {
     setLoading(true);
     try {
       const [crewRes, catRes, skillRes, compRes] = await Promise.all([
-        axios.get('http://localhost:3001/api/crew', { 
+        axios.get(`${API_URL}/api/crew`, { 
           params: { 
             search: searchTerm, 
             type: filterType, 
@@ -180,9 +181,9 @@ const CrewList: React.FC = () => {
             archived: showArchived 
           } 
         }),
-        axios.get('http://localhost:3001/api/settings/categories'),
-        axios.get('http://localhost:3001/api/settings/skills'),
-        axios.get('http://localhost:3001/api/companies')
+        axios.get(`${API_URL}/api/settings/categories`),
+        axios.get(`${API_URL}/api/settings/skills`),
+        axios.get(`${API_URL}/api/companies`)
       ]);
       setCrew(crewRes.data);
       setGlobalCats((catRes.data || []).map((c: any) => c.name));
@@ -216,7 +217,7 @@ const CrewList: React.FC = () => {
           validUntil: rc.validUntil || null
         }))
       };
-      await axios.post('http://localhost:3001/api/crew', createData);
+      await axios.post(`${API_URL}/api/crew`, createData);
       setIsModalOpen(false);
       setFormData(initialFormState);
       fetchCrew();
@@ -247,10 +248,10 @@ const CrewList: React.FC = () => {
           validUntil: rc.validUntil || null
         }))
       };
-      await axios.put(`http://localhost:3001/api/crew/${selectedMember.id}`, updateData);
+      await axios.put(`${API_URL}/api/crew/${selectedMember.id}`, updateData);
       setIsEditMode(false);
       fetchCrew();
-      const res = await axios.get('http://localhost:3001/api/crew');
+      const res = await axios.get(`${API_URL}/api/crew`);
       const updated = (res.data || []).find((m: any) => m.id === selectedMember.id);
       if (updated) openDetails(updated);
     } catch (error) { alert('Update failed.'); }
@@ -322,7 +323,7 @@ const CrewList: React.FC = () => {
 
   const toggleArchiveMember = async (member: CrewMember) => {
     try {
-      await axios.put(`http://localhost:3001/api/crew/${member.id}`, { archived: !member.archived });
+      await axios.put(`${API_URL}/api/crew/${member.id}`, { archived: !member.archived });
       fetchCrew();
       if (isDetailsOpen) setIsDetailsOpen(false);
     } catch (error) { alert('Failed.'); }
@@ -331,7 +332,7 @@ const CrewList: React.FC = () => {
   const handleDeleteMember = async (id: number) => {
     if (!window.confirm('Delete permanently?')) return;
     try {
-      await axios.delete(`http://localhost:3001/api/crew/${id}`);
+      await axios.delete(`${API_URL}/api/crew/${id}`);
       setIsDetailsOpen(false);
       fetchCrew();
     } catch (error) { alert('Error.'); }

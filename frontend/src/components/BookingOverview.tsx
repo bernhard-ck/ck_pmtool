@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import axios from 'axios';
+import { API_URL } from '../api';
 import { 
   Users, 
   Plus, 
@@ -298,9 +299,9 @@ const BookingOverview: React.FC = () => {
   const fetchData = async () => {
     try {
       const [projectsRes, crewRes, skillsRes] = await Promise.all([
-        axios.get('http://localhost:3001/api/projects'),
-        axios.get('http://localhost:3001/api/crew'),
-        axios.get('http://localhost:3001/api/settings/skills')
+        axios.get(`${API_URL}/api/projects`),
+        axios.get(`${API_URL}/api/crew`),
+        axios.get(`${API_URL}/api/settings/skills`)
       ]);
       
       const sortedProjects = [...projectsRes.data].sort((a, b) => {
@@ -343,7 +344,7 @@ const BookingOverview: React.FC = () => {
     e.preventDefault();
     if (!selectedProjectId || !newPositionData.role) return;
     try {
-      await axios.post(`http://localhost:3001/api/projects/${selectedProjectId}/positions`, newPositionData);
+      await axios.post(`${API_URL}/api/projects/${selectedProjectId}/positions`, newPositionData);
       setNewPositionData({ role: '', quantity: 1, startDate: '', endDate: '' });
       setIsAddingPosition(false);
       fetchData();
@@ -362,7 +363,7 @@ const BookingOverview: React.FC = () => {
         mealExpenses: typeof data.mealExpenses === 'string' ? parseFloat(data.mealExpenses.replace(',', '.')) : data.mealExpenses,
         otherExpenses: typeof data.otherExpenses === 'string' ? parseFloat(data.otherExpenses.replace(',', '.')) : data.otherExpenses,
       };
-      await axios.patch(`http://localhost:3001/api/bookings/${bookingId}`, sanitizedData);
+      await axios.patch(`${API_URL}/api/bookings/${bookingId}`, sanitizedData);
       setEditingBookingId(null);
       fetchData();
     } catch (error) {
@@ -372,7 +373,7 @@ const BookingOverview: React.FC = () => {
 
   const handleAllocateCrew = async (positionId: number, crewMemberId: number) => {
     try {
-      await axios.post(`http://localhost:3001/api/positions/${positionId}/book`, { 
+      await axios.post(`${API_URL}/api/positions/${positionId}/book`, { 
         crewMemberId,
         status: 'PROPOSED'
       });
@@ -384,7 +385,7 @@ const BookingOverview: React.FC = () => {
 
   const handleUpdatePosition = async (positionId: number, data: any) => {
     try {
-      await axios.patch(`http://localhost:3001/api/positions/${positionId}`, data);
+      await axios.patch(`${API_URL}/api/positions/${positionId}`, data);
       setEditingPositionId(null);
       fetchData();
     } catch (error) {
@@ -395,7 +396,7 @@ const BookingOverview: React.FC = () => {
   const handleDeletePosition = async (id: number) => {
     if (!window.confirm('Delete this position and all its bookings?')) return;
     try {
-      await axios.delete(`http://localhost:3001/api/positions/${id}`);
+      await axios.delete(`${API_URL}/api/positions/${id}`);
       fetchData();
     } catch (error) {
       console.error('Error deleting position:', error);
@@ -405,7 +406,7 @@ const BookingOverview: React.FC = () => {
   const handleDeleteBooking = async (id: number) => {
     if (!window.confirm('Delete this booking?')) return;
     try {
-      await axios.delete(`http://localhost:3001/api/bookings/${id}`);
+      await axios.delete(`${API_URL}/api/bookings/${id}`);
       fetchData();
     } catch (error) {
       console.error('Error deleting booking:', error);

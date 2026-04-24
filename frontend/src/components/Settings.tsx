@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Tag as TagIcon, UserCheck, Merge, Trash2, Search, Settings as SettingsIcon, Cloud, Save, ShieldCheck } from 'lucide-react';
+import { API_URL } from '../api';
 
 const Settings: React.FC = () => {
   const [nextcloud, setNextcloud] = useState({
@@ -18,7 +19,7 @@ const Settings: React.FC = () => {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const ncRes = await axios.get('http://localhost:3001/api/settings/nextcloud');
+      const ncRes = await axios.get(`${API_URL}/api/settings/nextcloud`);
       setNextcloud({
         NEXTCLOUD_URL: ncRes.data.NEXTCLOUD_URL || '',
         NEXTCLOUD_USERNAME: ncRes.data.NEXTCLOUD_USERNAME || '',
@@ -34,7 +35,7 @@ const Settings: React.FC = () => {
 
   const handleSaveNextcloud = async () => {
     try {
-      await axios.put('http://localhost:3001/api/settings/nextcloud', nextcloud);
+      await axios.put(`${API_URL}/api/settings/nextcloud`, nextcloud);
       alert('Nextcloud settings saved successfully.');
     } catch (error) {
       alert('Failed to save Nextcloud settings.');
@@ -134,4 +135,5 @@ const Settings: React.FC = () => {
     </div>
   );
 };
+
 export default Settings;

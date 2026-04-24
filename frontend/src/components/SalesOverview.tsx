@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
+import { API_URL } from '../api';
 import { 
   Search, Filter, Building2, FileText, 
   DollarSign, Plus, Trash2, Edit3, Save,
@@ -62,7 +63,7 @@ const SalesOverview: React.FC = () => {
   const fetchSalesData = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await axios.get('http://localhost:3001/api/projects');
+      const res = await axios.get(`${API_URL}/api/projects`);
       setProjects(res.data);
     } catch (error) { console.error('Error fetching sales data:', error); }
     finally { setLoading(false); }
@@ -73,7 +74,7 @@ const SalesOverview: React.FC = () => {
   const handleAddInvoice = async (projectId: number) => {
     if (!newInvoice.amount) return;
     try {
-      await axios.post(`http://localhost:3001/api/projects/${projectId}/invoices`, newInvoice);
+      await axios.post(`${API_URL}/api/projects/${projectId}/invoices`, newInvoice);
       setIsAddingInvoice(null);
       setNewInvoice({ amount: '', description: '', poNumber: '', status: 'IN_PROGRESS', date: new Date().toISOString().split('T')[0] });
       fetchSalesData();
@@ -82,7 +83,7 @@ const SalesOverview: React.FC = () => {
 
   const handleUpdateInvoiceStatus = async (invoiceId: number, status: string) => {
     try {
-      await axios.put(`http://localhost:3001/api/invoices/${invoiceId}`, { status });
+      await axios.put(`${API_URL}/api/invoices/${invoiceId}`, { status });
       fetchSalesData();
     } catch (error) { alert('Update failed'); }
   };
@@ -90,14 +91,14 @@ const SalesOverview: React.FC = () => {
   const handleDeleteInvoice = async (invoiceId: number) => {
     if (!window.confirm('Delete this invoice record?')) return;
     try {
-      await axios.delete(`http://localhost:3001/api/invoices/${invoiceId}`);
+      await axios.delete(`${API_URL}/api/invoices/${invoiceId}`);
       fetchSalesData();
     } catch (error) { alert('Delete failed'); }
   };
 
   const handleUpdateBudget = async (projectId: number) => {
     try {
-      await axios.put(`http://localhost:3001/api/projects/${projectId}`, { salesBudget: tempBudget });
+      await axios.put(`${API_URL}/api/projects/${projectId}`, { salesBudget: tempBudget });
       setEditingBudgetId(null);
       fetchSalesData();
     } catch (error) { alert('Failed to update budget'); }

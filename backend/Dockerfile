@@ -26,6 +26,8 @@ COPY --from=builder /app/package*.json ./
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/prisma.config.js ./
 
+RUN mkdir -p /app/exports && chmod 777 /app/exports
+
 EXPOSE 3005
 
 CMD ["npm", "run", "start"]

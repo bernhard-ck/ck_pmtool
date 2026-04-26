@@ -23,6 +23,7 @@ export class NextcloudService {
     // Nextcloud WebDAV URL is usually: https://yourdomain.com/remote.php/dav/files/username/
     const baseUrl = NEXTCLOUD_URL.endsWith('/') ? NEXTCLOUD_URL : `${NEXTCLOUD_URL}/`;
     const davUrl = `${baseUrl}remote.php/dav/files/${NEXTCLOUD_USERNAME}/`;
+    console.log(`[NEXTCLOUD] Connecting to WebDAV at: ${davUrl} (Root: ${NEXTCLOUD_ROOT_FOLDER || 'None'})`);
 
     const client = createClient(davUrl, {
       username: NEXTCLOUD_USERNAME,
@@ -76,12 +77,18 @@ export class NextcloudService {
       projectFolderPath += cleanSubPath;
     }
     
-    if (!(await client.exists(projectFolderPath))) {
-      return [];
+    try {
+      if (!(await client.exists(projectFolderPath))) {
+        console.log(`[NEXTCLOUD] Project folder does not exist: ${projectFolderPath}`);
+        return [];
+      }
+      
+      const contents = await client.getDirectoryContents(projectFolderPath);
+      return contents as any[];
+    } catch (error: any) {
+      console.error(`[NEXTCLOUD] Failed to fetch directory contents for ${projectFolderPath}:`, error.message);
+      throw error;
     }
-    
-    const contents = await client.getDirectoryContents(projectFolderPath);
-    return contents as any[];
   }
 
   async getFileContents(filePath: string): Promise<Buffer> {

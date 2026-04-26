@@ -1285,8 +1285,14 @@ app.post('/api/projects/:id/exports', async (req: Request, res: Response) => {
 
     const version = project.exports.filter(e => e.type === type).length + 1;
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const exportsDir = path.resolve(process.cwd(), 'exports');
+    if (!fs.existsSync(exportsDir)) {
+      console.log(`[EXPORT] Creating directory: ${exportsDir}`);
+      fs.mkdirSync(exportsDir, { recursive: true });
+    }
     const filename = `Project_Needs_${project.name.replace(/[^a-z0-9]/gi, '_')}_v${version}_${timestamp}.${type.toLowerCase()}`;
-    const filePath = path.join(__dirname, '../exports', filename);
+    const filePath = path.join(exportsDir, filename);
+    console.log(`[EXPORT] Target file path: ${filePath}`);
 
     if (type === 'CSV') {
       const csvData = project.needs.map(need => ({
@@ -1303,6 +1309,12 @@ app.post('/api/projects/:id/exports', async (req: Request, res: Response) => {
     } else {
       const doc = new PDFDocument({ margin: 30, size: 'A4' });
       const stream = fs.createWriteStream(filePath);
+      
+      // ATTACH ERROR HANDLER IMMEDIATELY
+      stream.on('error', (err) => {
+        console.error('[EXPORT] Stream error event:', err);
+      });
+
       doc.pipe(stream);
 
       doc.fontSize(20).text(`Project Needs: ${project.name}`, { align: 'center' });
@@ -1336,7 +1348,14 @@ app.post('/api/projects/:id/exports', async (req: Request, res: Response) => {
       });
 
       doc.end();
-      await new Promise((resolve) => stream.on('finish', resolve));
+      await new Promise((resolve, reject) => {
+        if (stream.destroyed) {
+          reject(new Error('Stream destroyed before completion'));
+          return;
+        }
+        stream.on('finish', resolve);
+        stream.on('error', reject);
+      });
     }
 
     const newExport = await prisma.projectExport.create({
@@ -1361,7 +1380,7 @@ app.get('/api/exports/:id/download', async (req: Request, res: Response) => {
     const exportRecord = await prisma.projectExport.findUnique({ where: { id: parseInt(id as string) } });
     if (!exportRecord) return res.status(404).json({ error: 'Export not found' });
 
-    const filePath = path.join(__dirname, '../exports', exportRecord.filename);
+    const filePath = path.resolve(process.cwd(), 'exports', exportRecord.filename);
     if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'File not found on server' });
 
     res.download(filePath, exportRecord.filename);

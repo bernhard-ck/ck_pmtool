@@ -1165,7 +1165,7 @@ const ProjectDashboard: React.FC = () => {
                         })()}
                       </div>
                     </div>
-                  )}}
+                  )}
                 </div>
               )}
               {activeTab === 'files' && (

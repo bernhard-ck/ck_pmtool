@@ -1039,13 +1039,18 @@ const ProjectDashboard: React.FC = () => {
                                     {needs.map((need: ProjectNeed) => (
                                       <div key={need.id} className={`flex flex-col lg:flex-row lg:items-center justify-between p-6 bg-white border rounded-3xl shadow-sm hover:shadow-md transition group ${editingNeedId === need.id ? 'border-blue-400 ring-2 ring-blue-50' : 'border-gray-100'}`}>
                                         {editingNeedId === need.id ? (
-                                          <div className="flex-1 grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
-                                            <div className="md:col-span-1 flex gap-2">
+                                          <div className="flex-1 grid grid-cols-1 md:grid-cols-5 gap-4 items-end">
+                                            <div className="md:col-span-2 flex gap-2">
                                               <div className="w-16 shrink-0"><label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">QTY</label><input type="number" className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.quantity} onChange={e => setEditingNeed({...editingNeed, quantity: parseInt(e.target.value)})} /></div>
                                               <div className="flex-1"><label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">NAME</label><input className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.name} onChange={e => setEditingNeed({...editingNeed, name: e.target.value})} /></div>
                                             </div>
                                             <div className="md:col-span-1"><label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">CATEGORY</label><input className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.category} onChange={e => setEditingNeed({...editingNeed, category: e.target.value})} /></div>
-                                            <div className="md:col-span-1"><label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">SUB-CAT</label><input className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.subCategory} onChange={e => setEditingNeed({...editingNeed, subCategory: e.target.value})} /></div>
+                                            <div className="md:col-span-1"><label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">FROM / UNTIL</label>
+                                              <div className="flex gap-1">
+                                                <input type="date" className="w-1/2 border border-gray-200 rounded-lg px-1 py-1.5 text-[10px] font-bold" value={editingNeed.fromDate ? editingNeed.fromDate.split('T')[0] : ''} onChange={e => setEditingNeed({...editingNeed, fromDate: e.target.value})} />
+                                                <input type="date" className="w-1/2 border border-gray-200 rounded-lg px-1 py-1.5 text-[10px] font-bold" value={editingNeed.untilDate ? editingNeed.untilDate.split('T')[0] : ''} onChange={e => setEditingNeed({...editingNeed, untilDate: e.target.value})} />
+                                              </div>
+                                            </div>
                                             <div className="md:col-span-1 flex justify-end gap-2">
                                               <button onClick={() => setEditingNeedId(null)} className="p-2 text-gray-400 hover:text-gray-600 transition"><X size={18} /></button>
                                               <button onClick={() => handleUpdateNeed(need.id, editingNeed)} className="p-2 bg-blue-600 text-white rounded-lg shadow-md hover:bg-blue-700 transition"><Save size={18} /></button>
@@ -1095,62 +1100,72 @@ const ProjectDashboard: React.FC = () => {
                   ) : (
                     <div className="bg-gray-50/50 p-6 sm:p-10 rounded-[2.5rem] border border-gray-100 overflow-x-auto shadow-inner min-h-[500px]">
                       <div className="min-w-[800px] space-y-8">
-                        <div className="flex gap-4 mb-4">
-                          <div className="w-48 shrink-0" />
-                          <div className="flex-1 flex border-b border-gray-200 pb-2">
-                            {Array.from({ length: 14 }).map((_, i) => {
-                              const baseDate = selectedProject.startDate ? new Date(selectedProject.startDate) : new Date();
-                              const d = new Date(baseDate); d.setDate(d.getDate() + i - 2);
-                              return (
-                                <div key={i} className="flex-1 text-center border-r border-gray-100 last:border-none">
-                                  <div className="text-[8px] font-black text-gray-400 uppercase tracking-widest">{d.toLocaleDateString(undefined, { weekday: 'short' })}</div>
-                                  <div className="text-[10px] font-black text-gray-900">{d.getDate()}</div>
-                                  <div className="text-[7px] font-black text-gray-400 uppercase">{d.toLocaleDateString(undefined, { month: 'short' })}</div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                        {Object.entries((selectedProject.needs || []).reduce((acc: any, need) => {
-                          const cat = need.category || 'General';
-                          if (!acc[cat]) acc[cat] = [];
-                          acc[cat].push(need);
-                          return acc;
-                        }, {})).map(([cat, needs]: [string, any]) => (
-                          <div key={cat} className="space-y-4">
-                            <div className="flex items-center gap-3 text-[9px] font-black text-blue-600 uppercase tracking-widest border-b border-blue-100/50 pb-2">{cat}</div>
-                            {needs.map((need: ProjectNeed) => {
-                              const baseDate = selectedProject.startDate ? new Date(selectedProject.startDate) : new Date();
-                              const timelineStart = new Date(baseDate); timelineStart.setDate(timelineStart.getDate() - 2);
-                              
-                              const start = need.fromDate ? new Date(need.fromDate) : null;
-                              const end = need.untilDate ? new Date(need.untilDate) : start;
-                              if (!start) return null;
-                              
-                              const diffStart = (start.getTime() - timelineStart.getTime()) / (1000 * 60 * 60 * 24);
-                              const diffEnd = end ? ((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1 : 1;
-                              
-                              const leftPos = (diffStart / 14) * 100;
-                              const widthPos = (diffEnd / 14) * 100;
+                        {(() => {
+                          const projStart = selectedProject.startDate ? new Date(selectedProject.startDate) : new Date();
+                          const projEnd = selectedProject.endDate ? new Date(selectedProject.endDate) : new Date(projStart);
+                          if (projEnd < projStart) projEnd.setTime(projStart.getTime());
+                          
+                          const dayDiff = Math.ceil((projEnd.getTime() - projStart.getTime()) / (1000 * 60 * 60 * 24));
+                          const totalDays = Math.max(14, dayDiff + 6); // At least 14 days, or project length + padding
+                          const timelineStart = new Date(projStart);
+                          timelineStart.setDate(timelineStart.getDate() - 3); // 3 day padding at start
 
-                              if (leftPos + widthPos < 0 || leftPos > 100) return null;
-
-                              return (
-                                <div key={need.id} className="flex gap-4 items-center">
-                                  <div className="w-48 shrink-0 truncate text-[10px] font-black uppercase text-gray-700 tracking-tight">{need.name}</div>
-                                  <div className="flex-1 h-8 bg-white/30 rounded-lg relative flex items-center shadow-inner overflow-hidden border border-gray-50">
-                                    <div className="absolute h-6 bg-blue-600/80 rounded-md shadow-lg border border-blue-400/30 flex items-center px-3 transition-all" style={{ left: `${Math.max(0, leftPos)}%`, width: `${Math.min(100 - Math.max(0, leftPos), widthPos)}%` }}>
-                                      <span className="text-[8px] font-black text-white uppercase truncate">{need.quantity > 1 ? `${need.quantity}x ` : ''}{need.name}</span>
-                                    </div>
-                                  </div>
+                          return (
+                            <>
+                              <div className="flex gap-4 mb-4">
+                                <div className="w-48 shrink-0" />
+                                <div className="flex-1 flex border-b border-gray-200 pb-2">
+                                  {Array.from({ length: totalDays }).map((_, i) => {
+                                    const d = new Date(timelineStart); d.setDate(d.getDate() + i);
+                                    return (
+                                      <div key={i} className="flex-1 text-center border-r border-gray-100 last:border-none min-w-[30px]">
+                                        <div className="text-[7px] font-black text-gray-400 uppercase tracking-tighter">{d.toLocaleDateString(undefined, { weekday: 'narrow' })}</div>
+                                        <div className="text-[9px] font-black text-gray-900">{d.getDate()}</div>
+                                      </div>
+                                    );
+                                  })}
                                 </div>
-                              );
-                            })}
-                          </div>
-                        ))}
+                              </div>
+                              {Object.entries((selectedProject.needs || []).reduce((acc: any, need) => {
+                                const cat = need.category || 'General';
+                                if (!acc[cat]) acc[cat] = [];
+                                acc[cat].push(need);
+                                return acc;
+                              }, {})).map(([cat, needs]: [string, any]) => (
+                                <div key={cat} className="space-y-4">
+                                  <div className="flex items-center gap-3 text-[9px] font-black text-blue-600 uppercase tracking-widest border-b border-blue-100/50 pb-2">{cat}</div>
+                                  {needs.map((need: ProjectNeed) => {
+                                    const start = need.fromDate ? new Date(need.fromDate) : null;
+                                    const end = need.untilDate ? new Date(need.untilDate) : start;
+                                    if (!start) return null;
+                                    
+                                    const diffStart = (start.getTime() - timelineStart.getTime()) / (1000 * 60 * 60 * 24);
+                                    const diffEnd = end ? ((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1 : 1;
+                                    
+                                    const leftPos = (diffStart / totalDays) * 100;
+                                    const widthPos = (diffEnd / totalDays) * 100;
+
+                                    if (leftPos + widthPos < 0 || leftPos > 100) return null;
+
+                                    return (
+                                      <div key={need.id} className="flex gap-4 items-center">
+                                        <div className="w-48 shrink-0 truncate text-[10px] font-black uppercase text-gray-700 tracking-tight">{need.name}</div>
+                                        <div className="flex-1 h-8 bg-white/30 rounded-lg relative flex items-center shadow-inner overflow-hidden border border-gray-50">
+                                          <div className="absolute h-6 bg-blue-600/80 rounded-md shadow-lg border border-blue-400/30 flex items-center px-3 transition-all" style={{ left: `${Math.max(0, leftPos)}%`, width: `${Math.min(100 - Math.max(0, leftPos), widthPos)}%` }}>
+                                            <span className="text-[8px] font-black text-white uppercase truncate">{need.quantity > 1 ? `${need.quantity}x ` : ''}{need.name}</span>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              ))}
+                            </>
+                          );
+                        })()}
                       </div>
                     </div>
-                  )}
+                  )}}
                 </div>
               )}
               {activeTab === 'files' && (

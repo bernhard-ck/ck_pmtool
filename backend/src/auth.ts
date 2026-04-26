@@ -52,14 +52,22 @@ export const requireAuth = (req: Request, res: Response, next: NextFunction) => 
   }
 
   const authHeader = req.headers.authorization;
-  console.log(`[AUTH] Checking Authorization header: ${authHeader ? 'Present' : 'Missing'}`);
-
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Missing or invalid authorization header' });
+  const queryToken = req.query.token as string;
+  
+  if (!authHeader && !queryToken) {
+    return res.status(401).json({ error: 'Missing authorization header or token' });
   }
 
-  const token = authHeader.split(' ')[1];
-  console.log(`[AUTH] Verifying token...`);
+  let token: string;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    token = authHeader.split(' ')[1];
+  } else if (queryToken) {
+    token = queryToken;
+  } else {
+    return res.status(401).json({ error: 'Invalid authorization format' });
+  }
+
+  console.log(`[AUTH] Verifying token (Source: ${queryToken ? 'Query' : 'Header'})...`);
 
   const keycloakUrl = process.env.KEYCLOAK_URL?.replace(/\/$/, '');
   const expectedIssuer = `${keycloakUrl}/realms/${process.env.KEYCLOAK_REALM}`;

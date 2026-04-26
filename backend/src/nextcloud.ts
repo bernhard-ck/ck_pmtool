@@ -21,8 +21,9 @@ export class NextcloudService {
 
     // Ensure the URL ends correctly for WebDAV
     // Nextcloud WebDAV URL is usually: https://yourdomain.com/remote.php/dav/files/username/
-    const baseUrl = NEXTCLOUD_URL.endsWith('/') ? NEXTCLOUD_URL : `${NEXTCLOUD_URL}/`;
-    const davUrl = `${baseUrl}remote.php/dav/files/${NEXTCLOUD_USERNAME}/`;
+    // We strip common suffixes if the user accidentally included them in the settings
+    const cleanUrl = NEXTCLOUD_URL.replace(/\/remote\.php\/dav\/files\/.*$/, '').replace(/\/$/, '');
+    const davUrl = `${cleanUrl}/remote.php/dav/files/${NEXTCLOUD_USERNAME}/`;
     console.log(`[NEXTCLOUD] Connecting to WebDAV at: ${davUrl} (Root: ${NEXTCLOUD_ROOT_FOLDER || 'None'})`);
 
     const client = createClient(davUrl, {
@@ -30,7 +31,12 @@ export class NextcloudService {
       password: NEXTCLOUD_PASSWORD,
     });
 
-    return { client, rootFolder: NEXTCLOUD_ROOT_FOLDER || '' };
+    // Ensure rootFolder starts with / if not empty, and doesn't end with /
+    let cleanedRoot = NEXTCLOUD_ROOT_FOLDER || '';
+    if (cleanedRoot && !cleanedRoot.startsWith('/')) cleanedRoot = '/' + cleanedRoot;
+    if (cleanedRoot.endsWith('/')) cleanedRoot = cleanedRoot.slice(0, -1);
+
+    return { client, rootFolder: cleanedRoot };
   }
 
   async ensureFolder(path: string) {
@@ -52,6 +58,7 @@ export class NextcloudService {
     // Path structure: [root]/ck-projectmanagement/projects/[ProjectName]
     const cleanProjectName = projectName.replace(/[^a-z0-9]/gi, '_').toLowerCase();
     let projectFolderPath = `${rootFolder}/ck-projectmanagement/projects/${cleanProjectName}`;
+    if (!projectFolderPath.startsWith('/')) projectFolderPath = '/' + projectFolderPath;
     
     if (subPath) {
       const cleanSubPath = subPath.startsWith('/') ? subPath : `/${subPath}`;
@@ -70,6 +77,7 @@ export class NextcloudService {
     const { client, rootFolder } = await this.getClient();
     const cleanProjectName = projectName.replace(/[^a-z0-9]/gi, '_').toLowerCase();
     let projectFolderPath = `${rootFolder}/ck-projectmanagement/projects/${cleanProjectName}`;
+    if (!projectFolderPath.startsWith('/')) projectFolderPath = '/' + projectFolderPath;
     
     if (subPath) {
       // Ensure subPath is cleaned and appended correctly

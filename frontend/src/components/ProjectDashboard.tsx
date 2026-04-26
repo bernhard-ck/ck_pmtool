@@ -329,7 +329,7 @@ const getEmbedUrl = (url: string) => {
 };
 
 const ProjectDashboard: React.FC = () => {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const hasSensitiveAccess = user?.roles?.some(r => ['admin', 'accountant', 'producer', 'external producer'].includes(r.toLowerCase()));
   const [projects, setProjects] = useState<Project[]>([]);
   const [allCrew, setAllCrew] = useState<any[]>([]);
@@ -1216,7 +1216,7 @@ const ProjectDashboard: React.FC = () => {
                         {projectFiles.map((file, i) => {
                           const isFile = file.type === 'file';
                           const isImage = isFile && /\.(jpg|jpeg|png|webp|gif)$/i.test(file.basename);
-                          const downloadUrl = isFile ? `${API_URL}/api/projects/${selectedProject.id}/documents/download?filePath=${encodeURIComponent(file.filename)}` : '#';
+                          const downloadUrl = isFile ? `${API_URL}/api/projects/${selectedProject.id}/documents/download?filePath=${encodeURIComponent(file.filename)}&token=${token}` : '#';
                           const forceDownloadUrl = downloadUrl + '&download=true';
 
                           const getFileIcon = (fileItem: any) => {

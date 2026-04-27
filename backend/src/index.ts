@@ -229,7 +229,8 @@ app.post('/api/settings/:type/merge', async (req: Request, res: Response) => {
 const SENSITIVE_ROLES = ['Admin', 'Accountant', 'Producer', 'External Producer'];
 
 const hasSensitiveAccess = (req: Request) => {
-  return req.user?.roles?.some(role => SENSITIVE_ROLES.includes(role)) || false;
+  const userRoles = req.user?.roles?.map(r => r.toLowerCase()) || [];
+  return userRoles.some(role => SENSITIVE_ROLES.map(sr => sr.toLowerCase()).includes(role));
 };
 
 const maskCrewMember = (member: any, hasAccess: boolean) => {
@@ -255,19 +256,22 @@ const maskCrewMember = (member: any, hasAccess: boolean) => {
     dietary: member.dietary,
     clothingSize: member.clothingSize,
     documents: member.documents,
-    rating: member.rating
+    rating: member.rating,
+    createdAt: member.createdAt
   };
-  const masked = { ...member };
-  delete masked.rateCards;
-  delete masked.rating;
-  delete masked.passportNumber;
-  delete masked.idNumber;
-  delete masked.birthday;
-  delete masked.note;
-  delete masked.dietary;
-  delete masked.clothingSize;
-  delete masked.documents;
-  return masked;
+  return {
+    id: member.id,
+    firstName: member.firstName,
+    lastName: member.lastName,
+    displayName: member.displayName,
+    middleName: member.middleName,
+    pronouns: member.pronouns,
+    type: member.type,
+    categories: member.categories,
+    skills: member.skills,
+    archived: member.archived,
+    createdAt: member.createdAt
+  };
 };
 
 const maskCompany = (company: any, hasAccess: boolean) => {
@@ -290,7 +294,8 @@ const maskCompany = (company: any, hasAccess: boolean) => {
     archived: company.archived,
     rating: company.rating,
     contacts: company.contacts,
-    crewMembers: company.crewMembers
+    crewMembers: company.crewMembers,
+    createdAt: company.createdAt
   };
   return {
     id: company.id,
@@ -303,8 +308,10 @@ const maskCompany = (company: any, hasAccess: boolean) => {
     website: company.website,
     instagram: company.instagram,
     linkedin: company.linkedin,
-    archived: company.archived
-    // phone, email, taxId, notes, rating, contacts, crewMembers omitted
+    archived: company.archived,
+    createdAt: company.createdAt,
+    contacts: [],
+    crewMembers: []
   };
 };
 
@@ -339,8 +346,9 @@ const maskBooking = (booking: any, hasAccess: boolean) => {
 };
 
 const maskBudgetLine = (line: any, roles: string[]) => {
-  const isAdminOrAccountant = roles.some(r => ['Admin', 'Accountant'].includes(r));
-  const isProducer = roles.some(r => ['Producer', 'External Producer'].includes(r));
+  const userRoles = roles.map(r => r.toLowerCase());
+  const isAdminOrAccountant = userRoles.some(r => ['admin', 'accountant'].includes(r));
+  const isProducer = userRoles.some(r => ['producer', 'external producer'].includes(r));
 
   if (isAdminOrAccountant) return {
     id: line.id,
@@ -485,8 +493,9 @@ app.post('/api/crew', async (req: Request, res: Response) => {
         displayName: displayName || `${firstName} ${lastName}`.trim(),
         birthday: birthday ? new Date(birthday) : null,
         type: type || 'FREELANCER',
-        rating: rating ? parseInt(rating as string) : 0,
-        passportNumber,        idNumber,
+        rating: (rating !== undefined && rating !== null && !isNaN(parseInt(String(rating)))) ? parseInt(String(rating)) : 0,
+        passportNumber,
+        idNumber,
         licensePlate,
         driversLicense: driversLicense || [],
         dietary,
@@ -510,17 +519,17 @@ app.post('/api/crew', async (req: Request, res: Response) => {
           }))
         },
         companies: {
-          connect: (companies || []).map((id: number) => ({ id }))
+          connect: (companies || []).map((id: number | string) => ({ id: typeof id === 'string' ? parseInt(id) : id }))
         },
         rateCards: {
           create: (rateCards || []).map((rc: any) => ({
             title: rc.title,
-            rate8hr: rc.rate8hr ? parseFloat(rc.rate8hr) : null,
-            rate10hr: rc.rate10hr ? parseFloat(rc.rate10hr) : null,
-            rate12hr: rc.rate12hr ? parseFloat(rc.rate12hr) : null,
-            travelDayRate: rc.travelDayRate ? parseFloat(rc.travelDayRate) : null,
-            buyoutRate: rc.buyoutRate ? parseFloat(rc.buyoutRate) : null,
-            mileageRate: rc.mileageRate ? parseFloat(rc.mileageRate) : null,
+            rate8hr: rc.rate8hr ? parseFloat(String(rc.rate8hr)) : null,
+            rate10hr: rc.rate10hr ? parseFloat(String(rc.rate10hr)) : null,
+            rate12hr: rc.rate12hr ? parseFloat(String(rc.rate12hr)) : null,
+            travelDayRate: rc.travelDayRate ? parseFloat(String(rc.travelDayRate)) : null,
+            buyoutRate: rc.buyoutRate ? parseFloat(String(rc.buyoutRate)) : null,
+            mileageRate: rc.mileageRate ? parseFloat(String(rc.mileageRate)) : null,
             validFrom: rc.validFrom ? new Date(rc.validFrom) : null,
             validUntil: rc.validUntil ? new Date(rc.validUntil) : null
           }))
@@ -534,9 +543,9 @@ app.post('/api/crew', async (req: Request, res: Response) => {
 
     const hasAccess = hasSensitiveAccess(req);
     res.status(201).json(maskCrewMember(newMember, hasAccess));
-  } catch (error) {
+  } catch (error: any) {
     console.error('Error creating crew member:', error);
-    res.status(400).json({ error: 'Failed to create' });
+    res.status(400).json({ error: 'Failed to create', details: error.message });
   }
 });
 
@@ -710,19 +719,19 @@ app.post('/api/companies', async (req: Request, res: Response) => {
       data: {
         ...data,
         notes,
-        rating: rating ? parseInt(rating as string) : 0,
+        rating: (rating !== undefined && rating !== null && !isNaN(parseInt(String(rating)))) ? parseInt(String(rating)) : 0,
         contacts: { create: contacts || [] },
         crewMembers: {
-          connect: (crewMembers || []).map((id: number) => ({ id }))
+          connect: (crewMembers || []).map((id: number | string) => ({ id: typeof id === 'string' ? parseInt(id) : id }))
         }
       },
       include: { contacts: true, crewMembers: true }
     });
     const hasAccess = hasSensitiveAccess(req);
     res.status(201).json(maskCompany(company, hasAccess));
-  } catch (error) {
-    console.error(error);
-    res.status(400).json({ error: 'Failed to create company' });
+  } catch (error: any) {
+    console.error('Error creating company:', error);
+    res.status(400).json({ error: 'Failed to create company', details: error.message });
   }
 });
 

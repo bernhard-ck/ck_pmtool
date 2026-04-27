@@ -251,7 +251,7 @@ const CompanyList: React.FC = () => {
 
               <div className="flex justify-between items-center pt-4 border-t border-gray-50">
                 <div className="flex items-center gap-1.5 text-[10px] font-black text-gray-400 uppercase">
-                  <Users size={12} className="text-gray-300" /> {company.crewMembers.length} linked crew
+                  <Users size={12} className="text-gray-300" /> {(company.crewMembers || []).length} linked crew
                 </div>
                 <div className="text-[10px] font-black text-blue-600 uppercase tracking-widest bg-blue-50 px-2 py-0.5 rounded-lg">Inspect</div>
               </div>
@@ -292,7 +292,7 @@ const CompanyList: React.FC = () => {
                   <td className="px-6 py-4 text-xs font-medium text-gray-500">{company.addressCity}, {company.addressCountry}</td>
                   <td className="px-6 py-4 text-[10px] font-mono font-bold text-gray-400">{company.taxId} <span className="opacity-50 text-[8px] bg-gray-100 px-1 rounded">({company.taxIdRegion})</span></td>
                   <td className="px-6 py-4 text-xs text-gray-600">{company.email || company.phone}</td>
-                  <td className="px-6 py-4 text-right text-[10px] font-mono font-bold text-gray-400">{new Date(company.createdAt).toLocaleDateString()}</td>
+                  <td className="px-6 py-4 text-right text-[10px] font-mono font-bold text-gray-400">{company.createdAt ? new Date(company.createdAt).toLocaleDateString() : '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -462,12 +462,12 @@ const CompanyList: React.FC = () => {
                         </div>
                       ) : (
                         <div className="flex flex-wrap gap-2">
-                          {selectedCompany.crewMembers.map(m => (
+                          {(selectedCompany.crewMembers || []).map(m => (
                             <span key={m.id} className="bg-blue-50 text-blue-600 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase border border-blue-100 flex items-center gap-2 shadow-sm">
                               <Users size={10} /> {m.displayName || `${m.firstName} ${m.lastName}`}
                             </span>
                           ))}
-                          {selectedCompany.crewMembers.length === 0 && <span className="text-gray-300 italic text-xs">No crew members linked yet.</span>}
+                          {(selectedCompany.crewMembers || []).length === 0 && <span className="text-gray-300 italic text-xs">No crew members linked yet.</span>}
                         </div>
                       )}
                     </div>

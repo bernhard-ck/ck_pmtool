@@ -1420,6 +1420,25 @@ app.get('/api/exports/:id/download', async (req: Request, res: Response) => {
   }
 });
 
+app.delete('/api/exports/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  try {
+    const exportRecord = await prisma.projectExport.findUnique({ where: { id: parseInt(id as string) } });
+    if (!exportRecord) return res.status(404).json({ error: 'Export not found' });
+
+    const filePath = path.resolve(process.cwd(), 'exports', exportRecord.filename);
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+
+    await prisma.projectExport.delete({ where: { id: parseInt(id as string) } });
+    res.status(204).send();
+  } catch (error) {
+    console.error('DELETE EXPORT ERROR:', error);
+    res.status(400).json({ error: 'Delete failed' });
+  }
+});
+
 // --- Project Link Management ---
 async function fetchTitle(url: string): Promise<string | null> {
   try {

@@ -494,6 +494,16 @@ const ProjectDashboard: React.FC = () => {
     }
   };
 
+  const handleDeleteExport = async (id: number) => {
+    if (!window.confirm('Are you sure you want to delete this export? The file will be permanently removed.')) return;
+    try {
+      await axios.delete(`${API_URL}/api/exports/${id}`);
+      if (selectedProject) handleViewDetails(selectedProject.id, true);
+    } catch (error) {
+      alert('Delete failed');
+    }
+  };
+
   const initialFormState = { 
     name: '', description: '', status: 'Lead', location: '', startDate: '', endDate: '', 
     tags: [] as string[], projectDates: [] as ProjectDate[], 
@@ -965,18 +975,27 @@ const ProjectDashboard: React.FC = () => {
                       <h5 className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-4 ml-2">Export History & Versions</h5>
                       <div className="flex flex-wrap gap-4">
                         {selectedProject.exports.map((exp) => (
-                          <button 
-                            key={exp.id} 
-                            onClick={() => handleDownloadExport(exp.id, exp.filename)}
-                            className="bg-white border border-gray-200 px-4 py-3 rounded-xl flex items-center gap-3 hover:border-blue-300 hover:shadow-md transition-all group"
-                          >
-                            {exp.type === 'PDF' ? <FileText size={14} className="text-red-500" /> : <File size={14} className="text-green-500" />}
-                            <div className="text-left">
-                              <p className="text-[8px] font-black text-gray-900 uppercase tracking-tighter truncate max-w-[150px]">{exp.filename}</p>
-                              <p className="text-[7px] font-bold text-gray-400 uppercase tracking-widest">Version {exp.version} • {new Date(exp.createdAt).toLocaleString()}</p>
-                            </div>
-                            <Download size={12} className="text-gray-300 group-hover:text-blue-500 transition-colors" />
-                          </button>
+                          <div key={exp.id} className="flex items-center gap-1 bg-white border border-gray-200 rounded-xl hover:border-blue-300 hover:shadow-md transition-all group pr-1">
+                            <button 
+                              onClick={() => handleDownloadExport(exp.id, exp.filename)}
+                              className="px-4 py-3 flex items-center gap-3"
+                            >
+                              {exp.type === 'PDF' ? <FileText size={14} className="text-red-500" /> : <File size={14} className="text-green-500" />}
+                              <div className="text-left">
+                                <p className="text-[8px] font-black text-gray-900 uppercase tracking-tighter truncate max-w-[150px]">{exp.filename}</p>
+                                <p className="text-[7px] font-bold text-gray-400 uppercase tracking-widest">Version {exp.version} • {new Date(exp.createdAt).toLocaleString()}</p>
+                              </div>
+                              <Download size={12} className="text-gray-300 group-hover:text-blue-500 transition-colors" />
+                            </button>
+                            <div className="w-px h-8 bg-gray-100" />
+                            <button 
+                              onClick={() => handleDeleteExport(exp.id)}
+                              className="p-2 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all"
+                              title="Delete Export"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
                         ))}
                       </div>
                     </div>

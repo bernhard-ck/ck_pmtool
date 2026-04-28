@@ -1330,42 +1330,53 @@ app.post('/api/projects/:id/exports', async (req: Request, res: Response) => {
       const doc = new PDFDocument({ margin: 30, size: 'A4' });
       const stream = fs.createWriteStream(filePath);
       
-      // ATTACH ERROR HANDLER IMMEDIATELY
       stream.on('error', (err) => {
         console.error('[EXPORT] Stream error event:', err);
       });
 
       doc.pipe(stream);
 
-      doc.fontSize(20).text(`Project Needs: ${project.name}`, { align: 'center' });
-      doc.moveDown();
-      doc.fontSize(10).fillColor('gray').text(`Version: ${version} | Generated: ${new Date().toLocaleString()}`, { align: 'center' });
+      // Header
+      doc.fontSize(22).font('Helvetica-Bold').text(`Project Needs: ${project.name}`, { align: 'center' });
+      doc.moveDown(0.5);
+      doc.fontSize(10).font('Helvetica').fillColor('gray').text(`Version: ${version} | Generated: ${new Date().toLocaleString()}`, { align: 'center' });
       doc.moveDown(2);
 
-      const table = {
-        title: "Requirements List",
-        headers: [
-          { label: "Need", property: 'name', width: 120 },
-          { label: "Qty", property: 'quantity', width: 40 },
-          { label: "Category", property: 'category', width: 90 },
-          { label: "Sub-Category", property: 'subCategory', width: 90 },
-          { label: "From", property: 'fromDate', width: 70 },
-          { label: "Until", property: 'untilDate', width: 70 },
-        ],
-        datas: sortedNeeds.map(n => ({
-          name: n.name,
-          quantity: n.quantity.toString(),
-          category: n.category,
-          subCategory: n.subCategory || '-',
-          fromDate: n.fromDate ? new Date(n.fromDate).toLocaleDateString() : '-',
-          untilDate: n.untilDate ? new Date(n.untilDate).toLocaleDateString() : '-'
-        }))
-      };
+      // Group by category for better PDF layout
+      const categories = Array.from(new Set(sortedNeeds.map(n => n.category || 'General')));
+      
+      for (const category of categories) {
+        const categoryNeeds = sortedNeeds.filter(n => (n.category || 'General') === category);
+        
+        doc.fontSize(14).font('Helvetica-Bold').fillColor('black').text(category.toUpperCase(), { underline: true });
+        doc.moveDown(0.5);
 
-      await doc.table(table, {
-        prepareHeader: () => doc.font("Helvetica-Bold").fontSize(10),
-        prepareRow: () => doc.font("Helvetica").fontSize(10),
-      });
+        const table = {
+          headers: [
+            { label: "Need", property: 'name', width: 110 },
+            { label: "Qty", property: 'quantity', width: 30 },
+            { label: "Sub-Category", property: 'subCategory', width: 80 },
+            { label: "Delivery Point", property: 'location', width: 100 },
+            { label: "From", property: 'fromDate', width: 55 },
+            { label: "Until", property: 'untilDate', width: 55 },
+          ],
+          datas: categoryNeeds.map(n => ({
+            name: n.name,
+            quantity: n.quantity.toString(),
+            subCategory: n.subCategory || '-',
+            location: n.location || '-',
+            fromDate: n.fromDate ? new Date(n.fromDate).toLocaleDateString() : '-',
+            untilDate: n.untilDate ? new Date(n.untilDate).toLocaleDateString() : '-'
+          }))
+        };
+
+        await doc.table(table, {
+          prepareHeader: () => doc.font("Helvetica-Bold").fontSize(9),
+          prepareRow: () => doc.font("Helvetica").fontSize(9),
+        });
+
+        doc.moveDown(1.5);
+      }
 
       doc.end();
       await new Promise((resolve, reject) => {

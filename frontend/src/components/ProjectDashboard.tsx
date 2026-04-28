@@ -1039,21 +1039,44 @@ const ProjectDashboard: React.FC = () => {
                                     {needs.map((need: ProjectNeed) => (
                                       <div key={need.id} className={`flex flex-col lg:flex-row lg:items-center justify-between p-6 bg-white border rounded-3xl shadow-sm hover:shadow-md transition group ${editingNeedId === need.id ? 'border-blue-400 ring-2 ring-blue-50' : 'border-gray-100'}`}>
                                         {editingNeedId === need.id ? (
-                                          <div className="flex-1 grid grid-cols-1 md:grid-cols-5 gap-4 items-end">
-                                            <div className="md:col-span-2 flex gap-2">
-                                              <div className="w-16 shrink-0"><label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">QTY</label><input type="number" className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.quantity} onChange={e => setEditingNeed({...editingNeed, quantity: parseInt(e.target.value)})} /></div>
-                                              <div className="flex-1"><label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">NAME</label><input className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.name} onChange={e => setEditingNeed({...editingNeed, name: e.target.value})} /></div>
-                                            </div>
-                                            <div className="md:col-span-1"><label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">CATEGORY</label><input className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.category} onChange={e => setEditingNeed({...editingNeed, category: e.target.value})} /></div>
-                                            <div className="md:col-span-1"><label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">FROM / UNTIL</label>
-                                              <div className="flex gap-1">
-                                                <input type="date" className="w-1/2 border border-gray-200 rounded-lg px-1 py-1.5 text-[10px] font-bold" value={editingNeed.fromDate ? editingNeed.fromDate.split('T')[0] : ''} onChange={e => setEditingNeed({...editingNeed, fromDate: e.target.value})} />
-                                                <input type="date" className="w-1/2 border border-gray-200 rounded-lg px-1 py-1.5 text-[10px] font-bold" value={editingNeed.untilDate ? editingNeed.untilDate.split('T')[0] : ''} onChange={e => setEditingNeed({...editingNeed, untilDate: e.target.value})} />
+                                          <div className="flex-1 space-y-4 animate-in fade-in duration-300">
+                                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+                                              <div className="md:col-span-1 shrink-0">
+                                                <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">QTY</label>
+                                                <input type="number" className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.quantity} onChange={e => setEditingNeed({...editingNeed, quantity: parseInt(e.target.value)})} />
+                                              </div>
+                                              <div className="md:col-span-3">
+                                                <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">NAME</label>
+                                                <input className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.name} onChange={e => setEditingNeed({...editingNeed, name: e.target.value})} />
+                                              </div>
+                                              <div className="md:col-span-2">
+                                                <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">CATEGORY</label>
+                                                <input className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.category} onChange={e => setEditingNeed({...editingNeed, category: e.target.value})} />
+                                              </div>
+                                              <div className="md:col-span-2">
+                                                <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">SUB-CATEGORY</label>
+                                                <input className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.subCategory || ''} onChange={e => setEditingNeed({...editingNeed, subCategory: e.target.value})} />
+                                              </div>
+                                              <div className="md:col-span-4">
+                                                <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">DELIVERY POINT</label>
+                                                <input className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold uppercase" value={editingNeed.location || ''} onChange={e => setEditingNeed({...editingNeed, location: e.target.value})} />
                                               </div>
                                             </div>
-                                            <div className="md:col-span-1 flex justify-end gap-2">
-                                              <button onClick={() => setEditingNeedId(null)} className="p-2 text-gray-400 hover:text-gray-600 transition"><X size={18} /></button>
-                                              <button onClick={() => handleUpdateNeed(need.id, editingNeed)} className="p-2 bg-blue-600 text-white rounded-lg shadow-md hover:bg-blue-700 transition"><Save size={18} /></button>
+                                            <div className="flex flex-col md:flex-row justify-between items-end gap-4 border-t border-gray-50 pt-4">
+                                              <div className="flex-1 grid grid-cols-2 gap-4 max-w-sm">
+                                                <div>
+                                                  <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">FROM DATE</label>
+                                                  <input type="date" className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.fromDate ? editingNeed.fromDate.split('T')[0] : ''} onChange={e => setEditingNeed({...editingNeed, fromDate: e.target.value})} />
+                                                </div>
+                                                <div>
+                                                  <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">UNTIL DATE</label>
+                                                  <input type="date" className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.untilDate ? editingNeed.untilDate.split('T')[0] : ''} onChange={e => setEditingNeed({...editingNeed, untilDate: e.target.value})} />
+                                                </div>
+                                              </div>
+                                              <div className="flex gap-2">
+                                                <button type="button" onClick={() => setEditingNeedId(null)} className="px-6 py-2 text-[10px] font-black text-gray-400 uppercase tracking-widest hover:text-gray-600 transition">Cancel</button>
+                                                <button type="button" onClick={() => handleUpdateNeed(need.id, editingNeed)} className="px-8 py-2 bg-blue-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-blue-100 hover:bg-blue-700 transition">Apply Changes</button>
+                                              </div>
                                             </div>
                                           </div>
                                         ) : (

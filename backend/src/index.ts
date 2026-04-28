@@ -1292,6 +1292,17 @@ app.post('/api/projects/:id/exports', async (req: Request, res: Response) => {
 
     if (!project) return res.status(404).json({ error: 'Project not found' });
 
+    // Sort needs by Category and then Sub-Category
+    const sortedNeeds = [...project.needs].sort((a, b) => {
+      const catA = (a.category || '').toLowerCase();
+      const catB = (b.category || '').toLowerCase();
+      if (catA !== catB) return catA.localeCompare(catB);
+
+      const subA = (a.subCategory || '').toLowerCase();
+      const subB = (b.subCategory || '').toLowerCase();
+      return subA.localeCompare(subB);
+    });
+
     const version = project.exports.filter(e => e.type === type).length + 1;
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     const exportsDir = path.resolve(process.cwd(), 'exports');
@@ -1304,7 +1315,7 @@ app.post('/api/projects/:id/exports', async (req: Request, res: Response) => {
     console.log(`[EXPORT] Target file path: ${filePath}`);
 
     if (type === 'CSV') {
-      const csvData = project.needs.map(need => ({
+      const csvData = sortedNeeds.map(need => ({
         Name: need.name,
         Quantity: need.quantity,
         Category: need.category,
@@ -1341,7 +1352,7 @@ app.post('/api/projects/:id/exports', async (req: Request, res: Response) => {
           { label: "From", property: 'fromDate', width: 70 },
           { label: "Until", property: 'untilDate', width: 70 },
         ],
-        datas: project.needs.map(n => ({
+        datas: sortedNeeds.map(n => ({
           name: n.name,
           quantity: n.quantity.toString(),
           category: n.category,

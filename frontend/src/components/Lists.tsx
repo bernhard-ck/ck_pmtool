@@ -90,7 +90,7 @@ const Lists: React.FC = () => {
       <div className="bg-white rounded-[2rem] shadow-sm border border-gray-100 overflow-hidden">
         <div className="flex border-b border-gray-100 bg-gray-50/30 overflow-x-auto no-scrollbar">
           {[
-            { id: 'categories', label: 'Crew Categories', icon: <TagIcon size={14} /> },
+            { id: 'categories', label: 'Crew Group', icon: <TagIcon size={14} /> },
             { id: 'skills', label: 'Crew Skills', icon: <UserCheck size={14} /> },
             { id: 'needs_categories', label: 'Needs Categories', icon: <ShoppingBag size={14} /> },
             { id: 'needs_subcategories', label: 'Needs Sub-Categories', icon: <Filter size={14} /> },

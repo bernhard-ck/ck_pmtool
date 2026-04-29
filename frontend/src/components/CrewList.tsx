@@ -6,7 +6,7 @@ import {
   UserPlus, Mail, Phone, UserCheck, X, Search, Tag as TagIcon, 
   Trash2, Edit3, FileText, Truck, IdCard, ChefHat, 
   Plus, LayoutGrid, List as ListIcon, ArrowUpDown, Archive, RotateCcw,
-  Cake, Fingerprint, CreditCard, Home, Globe, Share2, MapPin, Check, Briefcase, Building2, Star, DollarSign
+  Cake, Fingerprint, CreditCard, Home, Globe, Share2, MapPin, Check, Briefcase, Building2, Star, DollarSign, ShieldAlert
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { API_URL } from '../api';
@@ -369,7 +369,7 @@ const CrewList: React.FC = () => {
           </select>
 
           <select className="text-sm bg-white border border-gray-200 rounded-lg px-3 py-2 shadow-sm outline-none font-bold text-gray-700" value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)}>
-            <option value="All">All Categories</option>
+            <option value="All">All Groups</option>
             {(globalCats || []).map(c => <option key={c} value={c}>{c}</option>)}
           </select>
 
@@ -444,7 +444,7 @@ const CrewList: React.FC = () => {
                 <th className="px-6 py-4 cursor-pointer hover:text-blue-600 transition-colors" onClick={() => toggleSort('type')}>
                   <div className="flex items-center gap-2">Type {sortBy === 'type' && <ArrowUpDown size={12} className={sortDir === 'desc' ? 'rotate-180' : ''} />}</div>
                 </th>
-                <th className="px-6 py-4">Categories & Skills</th>
+                <th className="px-6 py-4">Groups & Skills</th>
                 <th className="px-6 py-4">Contact</th>
                 <th className="px-6 py-4 cursor-pointer hover:text-blue-600 transition-colors text-right" onClick={() => toggleSort('date')}>
                   <div className="flex items-center justify-end gap-2">Added {sortBy === 'date' && <ArrowUpDown size={12} className={sortDir === 'desc' ? 'rotate-180' : ''} />}</div>
@@ -767,16 +767,15 @@ const CrewList: React.FC = () => {
 
               {activeTab === 'personnel' && (
                 <div className="max-w-4xl space-y-12 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                  {!hasSensitiveAccess ? (
-                    <div className="text-center py-20 bg-gray-50 rounded-[2.5rem] border border-dashed border-gray-200">
-                      <CreditCard size={48} className="mx-auto mb-4 text-gray-300" />
-                      <h3 className="text-lg font-black text-gray-400 uppercase tracking-widest">HR Records Restricted</h3>
-                      <p className="text-xs font-bold text-gray-400 uppercase mt-2">Insufficient permissions to view personal identification data.</p>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-                      <div className="space-y-8">
-                        <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2"><CreditCard size={12} /> Legal & Travel Identification</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
+                    <div className="space-y-8">
+                      <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2"><CreditCard size={12} /> Legal & Travel Identification</h4>
+                      {!hasSensitiveAccess ? (
+                        <div className="bg-gray-50/50 p-8 rounded-[2.5rem] border border-dashed border-gray-200 flex flex-col items-center justify-center text-center">
+                          <ShieldAlert size={24} className="text-gray-300 mb-2" />
+                          <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">HR Records Restricted</p>
+                        </div>
+                      ) : (
                         <div className="space-y-6 bg-gray-50/50 p-8 rounded-[2.5rem] border border-gray-100 shadow-inner">
                           <div className="grid grid-cols-2 gap-6">
                             <div>
@@ -789,37 +788,37 @@ const CrewList: React.FC = () => {
                             </div>
                           </div>
                         </div>
-                      </div>
-                      <div className="space-y-8">
-                        <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2"><Truck size={12} /> Logistics & Vehicle</h4>
-                        <div className="space-y-6 bg-gray-50/50 p-8 rounded-[2.5rem] border border-gray-100 shadow-inner">
-                          <div>
-                            <label className="text-[9px] font-black text-gray-400 uppercase block mb-1">Vehicle License Plate</label>
-                            {isEditMode ? <input className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs font-bold" value={formData.licensePlate} onChange={e => setFormData({...formData, licensePlate: e.target.value})} /> : <span className="text-sm font-bold text-gray-700">{formData.licensePlate || '—'}</span>}
-                          </div>
+                      )}
+                    </div>
+                    <div className="space-y-8">
+                      <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2"><Truck size={12} /> Logistics & Vehicle</h4>
+                      <div className="space-y-6 bg-gray-50/50 p-8 rounded-[2.5rem] border border-gray-100 shadow-inner">
+                        <div>
+                          <label className="text-[9px] font-black text-gray-400 uppercase block mb-1">Vehicle License Plate</label>
+                          {isEditMode ? <input className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs font-bold" value={formData.licensePlate} onChange={e => setFormData({...formData, licensePlate: e.target.value})} /> : <span className="text-sm font-bold text-gray-700">{formData.licensePlate || '—'}</span>}
                         </div>
                       </div>
-                      <div className="space-y-8">
-                        <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2"><ChefHat size={12} /> Hospitality & Uniform</h4>
-                        <div className="space-y-6 bg-gray-50/50 p-8 rounded-[2.5rem] border border-gray-100 shadow-inner">
-                          <div className="grid grid-cols-2 gap-6">
-                            <div>
-                              <label className="text-[9px] font-black text-gray-400 uppercase block mb-1">Dietary Requirements</label>
-                              {isEditMode ? <input className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs font-bold" value={formData.dietary} onChange={e => setFormData({...formData, dietary: e.target.value})} /> : <span className="text-sm font-bold text-gray-700">{formData.dietary || '—'}</span>}
-                            </div>
-                            <div>
-                              <label className="text-[9px] font-black text-gray-400 uppercase block mb-1">Clothing Size</label>
-                              {isEditMode ? (
-                                <select className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2 text-xs font-bold uppercase" value={formData.clothingSize} onChange={e => setFormData({...formData, clothingSize: e.target.value})}>
-                                  <option value="">Select...</option>{['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'].map(s => <option key={s} value={s}>{s}</option>)}
-                                </select>
-                              ) : <span className="text-sm font-bold text-gray-700 uppercase tracking-widest bg-white px-2 py-1 rounded-lg shadow-sm border border-gray-100">{formData.clothingSize || '—'}</span>}
-                            </div>
+                    </div>
+                    <div className="space-y-8">
+                      <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2"><ChefHat size={12} /> Hospitality & Uniform</h4>
+                      <div className="space-y-6 bg-gray-50/50 p-8 rounded-[2.5rem] border border-gray-100 shadow-inner">
+                        <div className="grid grid-cols-2 gap-6">
+                          <div>
+                            <label className="text-[9px] font-black text-gray-400 uppercase block mb-1">Dietary Requirements</label>
+                            {isEditMode ? <input className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs font-bold" value={formData.dietary} onChange={e => setFormData({...formData, dietary: e.target.value})} /> : <span className="text-sm font-bold text-gray-700">{formData.dietary || '—'}</span>}
+                          </div>
+                          <div>
+                            <label className="text-[9px] font-black text-gray-400 uppercase block mb-1">Clothing Size</label>
+                            {isEditMode ? (
+                              <select className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2 text-xs font-bold uppercase" value={formData.clothingSize} onChange={e => setFormData({...formData, clothingSize: e.target.value})}>
+                                <option value="">Select...</option>{['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'].map(s => <option key={s} value={s}>{s}</option>)}
+                              </select>
+                            ) : <span className="text-sm font-bold text-gray-700 uppercase tracking-widest bg-white px-2 py-1 rounded-lg shadow-sm border border-gray-100">{formData.clothingSize || '—'}</span>}
                           </div>
                         </div>
                       </div>
                     </div>
-                  )}
+                  </div>
                 </div>
               )}
 
@@ -827,24 +826,6 @@ const CrewList: React.FC = () => {
                 <div className="max-w-4xl space-y-12 animate-in fade-in slide-in-from-bottom-2 duration-300">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                     <div className="space-y-10">
-                      <div className="space-y-6">
-                        <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2"><TagIcon size={12} /> Role Classification</h4>
-                        <div className="bg-gray-50/50 p-8 rounded-[2.5rem] border border-gray-100 shadow-inner space-y-4">
-                          {isEditMode && (
-                            <AutocompleteInput label="Categories" placeholder="Add category..." suggestions={globalCats} icon={<TagIcon size={12} />} onSelect={(val) => { if(!(formData.categories || []).includes(val)) setFormData({...formData, categories: [...(formData.categories || []), val]}) }} />
-                          )}
-                          <div className="flex flex-wrap gap-2 pt-2">
-                            {(formData.categories || []).map(cat => (
-                              <span key={cat} className="bg-white border border-gray-200 px-4 py-2 rounded-xl text-xs font-black text-gray-700 flex items-center gap-3 shadow-sm uppercase tracking-tight">
-                                {cat}
-                                {isEditMode && <button onClick={() => setFormData({...formData, categories: (formData.categories || []).filter(c => c !== cat)})} className="hover:text-red-500 transition-colors"><X size={14} /></button>}
-                              </span>
-                            ))}
-                            {(formData.categories || []).length === 0 && <span className="text-gray-300 font-bold uppercase text-[10px] tracking-widest italic py-2">No categories assigned.</span>}
-                          </div>
-                        </div>
-                      </div>
-
                       <div className="space-y-6">
                         <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2"><UserCheck size={12} /> Specialized Skills</h4>
                         <div className="bg-gray-50/50 p-8 rounded-[2.5rem] border border-gray-100 shadow-inner space-y-4">
@@ -859,6 +840,24 @@ const CrewList: React.FC = () => {
                               </span>
                             ))}
                             {(formData.skills || []).length === 0 && <span className="text-gray-300 font-bold uppercase text-[10px] tracking-widest italic py-2">No skills registered.</span>}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="space-y-6">
+                        <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2"><TagIcon size={12} /> Crew Group</h4>
+                        <div className="bg-gray-50/50 p-8 rounded-[2.5rem] border border-gray-100 shadow-inner space-y-4">
+                          {isEditMode && (
+                            <AutocompleteInput label="Groups" placeholder="Add group..." suggestions={globalCats} icon={<TagIcon size={12} />} onSelect={(val) => { if(!(formData.categories || []).includes(val)) setFormData({...formData, categories: [...(formData.categories || []), val]}) }} />
+                          )}
+                          <div className="flex flex-wrap gap-2 pt-2">
+                            {(formData.categories || []).map(cat => (
+                              <span key={cat} className="bg-white border border-gray-200 px-4 py-2 rounded-xl text-xs font-black text-gray-700 flex items-center gap-3 shadow-sm uppercase tracking-tight">
+                                {cat}
+                                {isEditMode && <button onClick={() => setFormData({...formData, categories: (formData.categories || []).filter(c => c !== cat)})} className="hover:text-red-500 transition-colors"><X size={14} /></button>}
+                              </span>
+                            ))}
+                            {(formData.categories || []).length === 0 && <span className="text-gray-300 font-bold uppercase text-[10px] tracking-widest italic py-2">No groups assigned.</span>}
                           </div>
                         </div>
                       </div>

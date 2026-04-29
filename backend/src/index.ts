@@ -255,6 +255,8 @@ const maskCrewMember = (member: any, hasAccess: boolean) => {
     note: member.note,
     dietary: member.dietary,
     clothingSize: member.clothingSize,
+    licensePlate: member.licensePlate,
+    driversLicense: member.driversLicense,
     documents: member.documents,
     rating: member.rating,
     createdAt: member.createdAt
@@ -269,6 +271,10 @@ const maskCrewMember = (member: any, hasAccess: boolean) => {
     type: member.type,
     categories: member.categories,
     skills: member.skills,
+    licensePlate: member.licensePlate,
+    driversLicense: member.driversLicense,
+    dietary: member.dietary,
+    clothingSize: member.clothingSize,
     archived: member.archived,
     createdAt: member.createdAt
   };

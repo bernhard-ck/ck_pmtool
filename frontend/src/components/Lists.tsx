@@ -42,6 +42,28 @@ const Lists: React.FC = () => {
     }
   };
 
+  const handleDelete = async (item: any) => {
+    const itemName = typeof item === 'string' ? item : item.name;
+    const isUsed = (typeof item === 'object' && item.count > 0);
+    
+    if (isUsed) {
+      if (!window.confirm(`Warning: "${itemName}" is currently used ${item.count} times. Deleting it will reset these references. Are you sure?`)) return;
+    } else {
+      if (!window.confirm(`Are you sure you want to delete "${itemName}"?`)) return;
+    }
+
+    try {
+      if (activeTab === 'categories' || activeTab === 'skills') {
+        await axios.delete(`${API_URL}/api/settings/${activeTab}/${item.id}`);
+      } else {
+        await axios.delete(`${API_URL}/api/settings/${activeTab}/${encodeURIComponent(itemName)}`);
+      }
+      fetchData();
+    } catch (error) {
+      alert('Delete failed.');
+    }
+  };
+
   const handleMerge = async () => {
     if (!mergeSource || !mergeTarget || mergeSource === mergeTarget) return;
     if (!window.confirm('Are you sure you want to merge these items? The source item will be replaced by the target globally.')) return;
@@ -66,14 +88,14 @@ const Lists: React.FC = () => {
   const getCurrentList = () => {
     if (activeTab === 'categories') return crewCategories;
     if (activeTab === 'skills') return crewSkills;
-    if (activeTab === 'needs_categories') return needsCategories.map((name, i) => ({ id: `nc-${i}`, name }));
-    if (activeTab === 'needs_subcategories') return needsSubCategories.map((name, i) => ({ id: `ns-${i}`, name }));
-    if (activeTab === 'project_phases') return projectPhases.map((name, i) => ({ id: `ph-${i}`, name }));
+    if (activeTab === 'needs_categories') return needsCategories;
+    if (activeTab === 'needs_subcategories') return needsSubCategories;
+    if (activeTab === 'project_phases') return projectPhases;
     return [];
   };
 
   const list = getCurrentList();
-  const filteredList = list.filter(item => item.name.toLowerCase().includes(searchTerm.toLowerCase()));
+  const filteredList = list.filter((item: any) => (item.name || '').toLowerCase().includes(searchTerm.toLowerCase()));
 
   if (loading) return <div className="p-10 text-center text-gray-500 font-bold tracking-widest uppercase text-xs animate-pulse">Loading Lists...</div>;
 
@@ -151,27 +173,31 @@ const Lists: React.FC = () => {
                 <thead className="bg-gray-50 text-[10px] font-black text-gray-400 uppercase tracking-widest border-b border-gray-100">
                   <tr>
                     <th className="px-8 py-5">Value Name</th>
-                    <th className="px-6 py-5">Identifier</th>
+                    <th className="px-6 py-5">Usage Count</th>
                     <th className="px-6 py-5 text-center w-32">Source</th>
                     <th className="px-6 py-5 text-center w-32">Target</th>
                     <th className="px-8 py-5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50">
-                  {filteredList.map(item => {
+                  {filteredList.map((item: any) => {
                     const isSelectedSource = typeof mergeSource === 'string' ? mergeSource === item.name : mergeSource?.id === item.id;
                     const isSelectedTarget = typeof mergeTarget === 'string' ? mergeTarget === item.name : mergeTarget?.id === item.id;
                     
                     return (
-                      <tr key={item.id} className={`hover:bg-blue-50/20 transition ${isSelectedSource ? 'bg-red-50/20' : ''} ${isSelectedTarget ? 'bg-green-50/20' : ''}`}>
+                      <tr key={item.id || item.name} className={`hover:bg-blue-50/20 transition ${isSelectedSource ? 'bg-red-50/20' : ''} ${isSelectedTarget ? 'bg-green-50/20' : ''}`}>
                         <td className="px-8 py-5 font-bold text-gray-800 tracking-tight">{item.name}</td>
-                        <td className="px-6 py-5 text-[10px] font-mono font-black text-gray-300 uppercase">{item.id}</td>
+                        <td className="px-6 py-5">
+                          <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${item.count > 0 ? 'bg-blue-50 text-blue-600' : 'bg-gray-50 text-gray-400'}`}>
+                            {item.count} {item.count === 1 ? 'Use' : 'Uses'}
+                          </span>
+                        </td>
                         <td className="px-6 py-5 text-center">
                           <input 
                             type="radio" 
                             name="source" 
                             checked={isSelectedSource} 
-                            onChange={() => setMergeSource(activeTab.startsWith('needs') ? item.name : item)} 
+                            onChange={() => setMergeSource(item)} 
                             className="w-5 h-5 text-blue-600 border-gray-300 focus:ring-blue-500" 
                           />
                         </td>
@@ -180,12 +206,15 @@ const Lists: React.FC = () => {
                             type="radio" 
                             name="target" 
                             checked={isSelectedTarget} 
-                            onChange={() => setMergeTarget(activeTab.startsWith('needs') ? item.name : item)} 
+                            onChange={() => setMergeTarget(item)} 
                             className="w-5 h-5 text-blue-600 border-gray-300 focus:ring-blue-500" 
                           />
                         </td>
                         <td className="px-8 py-5 text-right">
-                          <button className="p-2.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-xl transition">
+                          <button 
+                            onClick={() => handleDelete(item)}
+                            className="p-2.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-xl transition"
+                          >
                             <Trash2 size={20} />
                           </button>
                         </td>

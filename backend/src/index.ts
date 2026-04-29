@@ -37,15 +37,18 @@ app.use('/api', requireAuth);
 
 // --- Settings Management ---
 app.get('/api/settings/categories', async (req, res) => {
-  const cats = await prisma.category.findMany({ orderBy: { name: 'asc' } });
-  res.json(cats);
+  const cats = await prisma.category.findMany({ 
+    include: { _count: { select: { crewMembers: true } } },
+    orderBy: { name: 'asc' } 
+  });
+  res.json(cats.map(c => ({ id: c.id, name: c.name, count: c._count.crewMembers })));
 });
 
 app.post('/api/settings/categories', async (req, res) => {
   try {
     const { name } = req.body;
     const cat = await prisma.category.create({ data: { name } });
-    res.status(201).json(cat);
+    res.status(201).json({ ...cat, count: 0 });
   } catch (error) {
     res.status(400).json({ error: 'Failed' });
   }
@@ -71,15 +74,18 @@ app.delete('/api/settings/categories/:id', async (req, res) => {
 });
 
 app.get('/api/settings/skills', async (req, res) => {
-  const skills = await prisma.skill.findMany({ orderBy: { name: 'asc' } });
-  res.json(skills);
+  const skills = await prisma.skill.findMany({ 
+    include: { _count: { select: { crewMembers: true } } },
+    orderBy: { name: 'asc' } 
+  });
+  res.json(skills.map(s => ({ id: s.id, name: s.name, count: s._count.crewMembers })));
 });
 
 app.post('/api/settings/skills', async (req, res) => {
   try {
     const { name } = req.body;
     const skill = await prisma.skill.create({ data: { name } });
-    res.status(201).json(skill);
+    res.status(201).json({ ...skill, count: 0 });
   } catch (error) {
     res.status(400).json({ error: 'Failed' });
   }
@@ -124,16 +130,21 @@ app.post('/api/settings/:type/rename', async (req: Request, res: Response) => {
 app.get('/api/settings/needs/suggestions', async (req, res) => {
   try {
     const names = await prisma.projectNeed.findMany({ select: { name: true }, distinct: ['name'] });
-    const categories = await prisma.projectNeed.findMany({ select: { category: true }, distinct: ['category'] });
-    const subCategories = await prisma.projectNeed.findMany({ 
+    const categories = await prisma.projectNeed.groupBy({
+      by: ['category'],
+      _count: { category: true },
+      orderBy: { category: 'asc' }
+    });
+    const subCategories = await prisma.projectNeed.groupBy({
       where: { subCategory: { not: null } },
-      select: { subCategory: true }, 
-      distinct: ['subCategory'] 
+      by: ['subCategory'],
+      _count: { subCategory: true },
+      orderBy: { subCategory: 'asc' }
     });
     res.json({
       names: names.map(n => n.name),
-      categories: categories.map(c => c.category),
-      subCategories: subCategories.map(s => s.subCategory as string)
+      categories: categories.map(c => ({ name: c.category, count: c._count.category })),
+      subCategories: subCategories.map(s => ({ name: s.subCategory, count: s._count.subCategory }))
     });
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch suggestions' });
@@ -143,11 +154,35 @@ app.get('/api/settings/needs/suggestions', async (req, res) => {
 app.get('/api/settings/phases', async (req, res) => {
   try {
     const defaultPhases = ['Development', 'Financing', 'Pre-production', 'Preparation', 'Rehearsal', 'Tech setup', 'Preview', 'Show', 'Production', 'Deadline', 'Post-production', 'Marketing', 'Distribution', 'Closing'];
-    const dbPhases = await prisma.projectDate.findMany({ select: { label: true }, distinct: ['label'] });
-    const allPhases = Array.from(new Set([...defaultPhases, ...dbPhases.map(p => p.label)]));
-    res.json(allPhases.sort((a, b) => a.localeCompare(b)));
+    const dbPhases = await prisma.projectDate.groupBy({
+      by: ['label'],
+      _count: { label: true }
+    });
+    
+    const phaseCounts = new Map<string, number>();
+    defaultPhases.forEach(p => phaseCounts.set(p, 0));
+    dbPhases.forEach(p => phaseCounts.set(p.label, p._count.label));
+    
+    const result = Array.from(phaseCounts.entries()).map(([name, count]) => ({ name, count }));
+    res.json(result.sort((a, b) => a.name.localeCompare(b.name)));
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch phases' });
+  }
+});
+
+app.delete('/api/settings/:type/:name', async (req, res) => {
+  const { type, name } = req.params;
+  try {
+    if (type === 'needs_categories') {
+      await prisma.projectNeed.updateMany({ where: { category: name }, data: { category: 'General' } });
+    } else if (type === 'needs_subcategories') {
+      await prisma.projectNeed.updateMany({ where: { subCategory: name }, data: { subCategory: null } });
+    } else if (type === 'project_phases') {
+      await prisma.projectDate.deleteMany({ where: { label: name } });
+    }
+    res.status(204).send();
+  } catch (error) {
+    res.status(400).json({ error: 'Delete failed' });
   }
 });
 

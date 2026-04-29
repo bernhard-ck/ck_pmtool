@@ -184,6 +184,83 @@ model Project {
   client       Company?       @relation(fields: [clientId], references: [id])
   salesBudget  Float?
   invoices     Invoice[]
+  tasks        Task[]
+}
+
+model User {
+  id                Int            @id @default(autoincrement())
+  keycloakId        String         @unique
+  username          String
+  email             String?
+  firstName         String?
+  lastName          String?
+  roles             String[]
+  tasksCreated      Task[]         @relation("TasksCreated")
+  tasksAssigned     Task[]         @relation("TasksAssigned")
+  notifications     Notification[]
+  taskHistoryItems  TaskHistory[]
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+}
+
+model Task {
+  id             Int                @id @default(autoincrement())
+  title          String
+  description    String?
+  startDate      DateTime?
+  deadline       DateTime?
+  importance     String             @default("Medium") // "Low", "Medium", "High", "Critical"
+  status         String             @default("To Do") // "To Do", "In Progress", "Review", "Done", "Archived"
+  categoryId     Int?
+  category       TaskCategory?      @relation(fields: [categoryId], references: [id])
+  creatorId      Int
+  creator        User               @relation("TasksCreated", fields: [creatorId], references: [id])
+  assigneeId     Int?
+  assignee       User?              @relation("TasksAssigned", fields: [assigneeId], references: [id])
+  projects       Project[]
+  checklist      TaskChecklistItem[]
+  history        TaskHistory[]
+  archived       Boolean            @default(false)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+}
+
+model TaskChecklistItem {
+  id        Int      @id @default(autoincrement())
+  taskId    Int
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  content   String
+  isDone    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model TaskHistory {
+  id         Int      @id @default(autoincrement())
+  taskId     Int
+  task       Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId     Int
+  user       User     @relation(fields: [userId], references: [id])
+  changeType String   // "STATUS_CHANGE", "ASSIGNMENT_CHANGE", etc.
+  oldValue   String?
+  newValue   String?
+  createdAt  DateTime @default(now())
+}
+
+model TaskCategory {
+  id    Int    @id @default(autoincrement())
+  name  String @unique
+  tasks Task[]
+}
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      String   // "TASK_ASSIGNED", "TASK_OVERDUE", etc.
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
 }
 
 model Invoice {

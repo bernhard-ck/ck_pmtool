@@ -1,6 +1,6 @@
 # Database Schema Reference
 
-*Last Updated: 2026-04-22 (Session Summary)*
+*Last Updated: 2026-04-29 (Session Summary)*
 
 This document provides a detailed overview of the PostgreSQL database schema managed by Prisma.
 
@@ -58,12 +58,12 @@ The central profile for all personnel.
 - `archived`: Soft-delete flag.
 - `rating`: Internal performance rating (0-5 stars).
 - **Logistical Specs**: 
-    - `passportNumber`, `idNumber`: Travel and legal identification.
-    - `licensePlate`: Access control for production sites.
-    - `driversLicense`: Array of categories (B, BE, C, etc.).
-    - `dietary`: Allergies and preferences.
-    - `clothingSize`: Uniform sizing (S, M, L, etc.).
-- **Relations**: Linked to emails, phones, addresses, socials, websites, categories, skills, documents (internal), companies, and **RateCards**.
+    - `passportNumber`, `idNumber`: Travel and legal identification (Strictly Masked).
+    - `licensePlate`: Access control for production sites (Visible to all users).
+    - `driversLicense`: Array of categories (B, BE, C, etc.) (Visible to all users).
+    - `dietary`: Allergies and preferences (Visible to all users).
+    - `clothingSize`: Uniform sizing (S, M, L, etc.) (Visible to all users).
+- **Relations**: Linked to emails, phones, addresses, socials, websites, categories (Crew Groups), skills (Specialized Skills), documents (internal), companies, and **RateCards**.
 
 #### `RateCard` (Financials)
 Standardized pricing sets for crew members.
@@ -76,7 +76,7 @@ Standardized pricing sets for crew members.
 #### `CrewEmail`, `CrewPhone`, `CrewAddress`, `CrewSocial`, `CrewWebsite`
 Labeled contact methods (`label`: Work, Home, Mobile, etc.) and online presence links.
 
-#### `Category`, `Skill`
+#### `Category` (Crew Group), `Skill` (Specialized Skill)
 Global taxonomies managed in the **Lists** module. `Skill` names are auto-upserted from `Position` roles.
 
 ---
@@ -102,7 +102,41 @@ Specific administrative contacts (e.g., Billing, Management).
 
 ---
 
-### 3. Projects & Logistics
+### 3. Task Management (System Tasks)
+
+#### `User`
+Synced from Keycloak tokens to enable task assignment within the system.
+- `keycloakId`: Unique OIDC sub identifier.
+- `username`, `email`, `firstName`, `lastName`: Profile data.
+- `roles`: Cached RBAC roles.
+
+#### `Task`
+Actionable items that can be linked to multiple projects.
+- `title`, `description`: Task details.
+- `startDate`, `deadline`: Temporal bounds (controls Timeline rendering).
+- `importance`: Low, Medium, High, Critical.
+- `status`: To Do, In Progress, Review, Done, Archived.
+- `archived`: Logical boolean flag.
+- **Relations**: Linked to `User` (Creator & Assignee), `Project` (Many-to-Many), `TaskCategory`, `TaskChecklistItem`, and `TaskHistory`.
+
+#### `TaskChecklistItem`
+Sub-tasks managed via inline editing.
+- `content`: Description of the sub-task.
+- `isDone`: Completion status.
+
+#### `TaskHistory`
+Audit log for critical state changes.
+- `changeType`: e.g. "STATUS_CHANGE", "ASSIGNMENT_CHANGE", "TASK_CREATED".
+- `oldValue`, `newValue`: Stringified representation of the change.
+
+#### `Notification`
+In-app alerts.
+- `title`, `message`, `type` (e.g. "TASK_ASSIGNED").
+- `isRead`: Boolean toggle.
+
+---
+
+### 4. Projects & Logistics
 
 #### `Project`
 Main production entity.
@@ -114,7 +148,7 @@ Main production entity.
 - `tags`: Categorization tags.
 - `clientId`: Link to a `Company` (Client).
 - `salesBudget`: Manual commercial target budget for invoicing.
-- **Relations**: Linked to positions, dates (phases), needs, links, exports, debriefs, **budgetLines**, **expenses**, and **invoices**.
+- **Relations**: Linked to positions, dates (phases), needs, links, exports, debriefs, tasks, **budgetLines**, **expenses**, and **invoices**.
 
 #### `ProjectBudgetLine`
 Multi-tiered categorization for financial planning.
@@ -187,7 +221,7 @@ Versioned snapshots of project requirements.
 
 ---
 
-### 4. System & Files
+### 5. System & Files
 
 #### Documents (Project)
 Project documents are **not** stored in the local database. They are fetched in real-time from Nextcloud via WebDAV.

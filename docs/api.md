@@ -1,6 +1,6 @@
 # CK Productions API Documentation
 
-*Last Updated: 2026-04-22 (Session Summary)*
+*Last Updated: 2026-04-29 (Session Summary)*
 
 ## Base URL
 `http://localhost:3001`
@@ -13,7 +13,22 @@ All endpoints (except `/health`) require an OpenID Connect (Keycloak) Bearer Tok
     - **Tiered Masking**:
         - `Admin`/`Accountant`: Full access to all financials (Estimates, Work Budgets, Invoices).
         - `Producer`/`External Producer`: Access to Work Budgets and Actual Expenses. Estimates and hidden lines are masked.
-        - `Crew`/`Assistant`: Financial data and sensitive HR fields (passport numbers, etc.) are completely removed.
+        - `Crew`/`Assistant`: Financial data and sensitive HR fields (passport numbers, etc.) are completely removed. Logistics (License plates) and Hospitality (dietary, sizing) are visible.
+        - **Tasks**: Filtered per user. Admins see all; Producers see owned/assigned/project tasks; External Producers see only owned/assigned.
+
+## Users
+- **GET** `/api/users`: Returns all synchronized users (id, username, email, firstName, lastName, roles) for task assignment. Synced automatically via middleware.
+
+## Tasks & Notifications
+- **GET** `/api/tasks`: Returns tasks filtered by RBAC and query parameters (`status`, `assigneeId`, `projectId`, etc.). Includes multi-select array filtering.
+- **GET** `/api/tasks/export`: Exports the currently filtered task list as a `CSV` or `PDF`.
+- **POST** `/api/tasks`: Creates a new task and associated checklists.
+- **GET** `/api/tasks/:id`: Fetches complete task details, including audit history.
+- **PUT** `/api/tasks/:id`: Updates task details, checklists, and triggers history/notification events.
+- **POST** `/api/tasks/:id/duplicate`: Creates a copy of an existing task.
+- **DELETE** `/api/tasks/:id`: Removes a task.
+- **GET** `/api/notifications`: Fetches the current user's unread task assignment alerts.
+- **PUT** `/api/notifications/:id/read`: Marks a specific notification as read.
 
 ## Projects
 - **GET** `/api/projects`: Returns all projects. Includes masked `budgetLines`, `expenses`, `invoices`, and `client`.

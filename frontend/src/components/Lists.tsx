@@ -6,13 +6,14 @@ import { Tag as TagIcon, UserCheck, Merge, Trash2, Search, List as ListIcon, Sho
 const Lists: React.FC = () => {
   const [crewCategories, setCrewCategories] = useState<any[]>([]);
   const [crewSkills, setCrewSkills] = useState<any[]>([]);
-  const [needsCategories, setNeedsCategories] = useState<string[]>([]);
-  const [needsSubCategories, setNeedsSubCategories] = useState<string[]>([]);
-  const [projectPhases, setProjectPhases] = useState<string[]>([]);
+  const [needsCategories, setNeedsCategories] = useState<any[]>([]);
+  const [needsSubCategories, setNeedsSubCategories] = useState<any[]>([]);
+  const [projectPhases, setProjectPhases] = useState<any[]>([]);
+  const [taskCategories, setTaskCategories] = useState<any[]>([]);
   
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [activeTab, setActiveTab] = useState<'categories' | 'skills' | 'needs_categories' | 'needs_subcategories' | 'project_phases'>('categories');
+  const [activeTab, setActiveTab] = useState<'categories' | 'skills' | 'needs_categories' | 'needs_subcategories' | 'project_phases' | 'task_categories'>('categories');
 
   const [mergeSource, setMergeSource] = useState<any>(null);
   const [mergeTarget, setMergeTarget] = useState<any>(null);
@@ -24,17 +25,19 @@ const Lists: React.FC = () => {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [catRes, skillRes, needsSugRes, phasesRes] = await Promise.all([
+      const [catRes, skillRes, needsSugRes, phasesRes, taskCatRes] = await Promise.all([
         axios.get(`${API_URL}/api/settings/categories`),
         axios.get(`${API_URL}/api/settings/skills`),
         axios.get(`${API_URL}/api/settings/needs/suggestions`),
-        axios.get(`${API_URL}/api/settings/phases`)
+        axios.get(`${API_URL}/api/settings/phases`),
+        axios.get(`${API_URL}/api/settings/tasks/categories`)
       ]);
       setCrewCategories(catRes.data);
       setCrewSkills(skillRes.data);
       setNeedsCategories(needsSugRes.data.categories || []);
       setNeedsSubCategories(needsSugRes.data.subCategories || []);
       setProjectPhases(phasesRes.data || []);
+      setTaskCategories(taskCatRes.data);
     } catch (error) {
       console.error(error);
     } finally {
@@ -53,8 +56,9 @@ const Lists: React.FC = () => {
     }
 
     try {
-      if (activeTab === 'categories' || activeTab === 'skills') {
-        await axios.delete(`${API_URL}/api/settings/${activeTab}/${item.id}`);
+      if (activeTab === 'categories' || activeTab === 'skills' || activeTab === 'task_categories') {
+        const url = activeTab === 'task_categories' ? 'tasks/categories' : activeTab;
+        await axios.delete(`${API_URL}/api/settings/${url}/${item.id}`);
       } else {
         await axios.delete(`${API_URL}/api/settings/${activeTab}/${encodeURIComponent(itemName)}`);
       }
@@ -91,6 +95,7 @@ const Lists: React.FC = () => {
     if (activeTab === 'needs_categories') return needsCategories;
     if (activeTab === 'needs_subcategories') return needsSubCategories;
     if (activeTab === 'project_phases') return projectPhases;
+    if (activeTab === 'task_categories') return taskCategories;
     return [];
   };
 
@@ -114,6 +119,7 @@ const Lists: React.FC = () => {
           {[
             { id: 'categories', label: 'Crew Group', icon: <TagIcon size={14} /> },
             { id: 'skills', label: 'Crew Skills', icon: <UserCheck size={14} /> },
+            { id: 'task_categories', label: 'Task Categories', icon: <TagIcon size={14} /> },
             { id: 'needs_categories', label: 'Needs Categories', icon: <ShoppingBag size={14} /> },
             { id: 'needs_subcategories', label: 'Needs Sub-Categories', icon: <Filter size={14} /> },
             { id: 'project_phases', label: 'Project Phases', icon: <Calendar size={14} /> }

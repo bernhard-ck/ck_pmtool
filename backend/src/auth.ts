@@ -24,6 +24,8 @@ export interface AuthUser {
   sub: string;
   preferred_username: string;
   email?: string;
+  given_name?: string;
+  family_name?: string;
   roles: string[];
 }
 
@@ -46,6 +48,8 @@ export const requireAuth = (req: Request, res: Response, next: NextFunction) => 
       sub: 'dev-user-id',
       preferred_username: 'dev-user',
       email: 'dev@example.com',
+      given_name: 'Dev',
+      family_name: 'User',
       roles: [process.env.DEV_AUTH_ROLE || 'Admin']
     };
     return next();
@@ -102,6 +106,8 @@ export const requireAuth = (req: Request, res: Response, next: NextFunction) => 
       sub: decoded.sub,
       preferred_username: decoded.preferred_username,
       email: decoded.email,
+      given_name: decoded.given_name,
+      family_name: decoded.family_name,
       roles: roles
     };
 

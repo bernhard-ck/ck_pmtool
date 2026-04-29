@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useLocation, Navigate } from 'react-router-dom';
+import axios from 'axios';
+import { API_URL } from './api';
 import ProjectDashboard from './components/ProjectDashboard';
 import CrewList from './components/CrewList';
 import BookingOverview from './components/BookingOverview';
@@ -7,11 +9,12 @@ import Settings from './components/Settings';
 import Lists from './components/Lists';
 import CompanyList from './components/CompanyList';
 import SalesOverview from './components/SalesOverview';
+import TasksDashboard from './components/tasks/TasksDashboard';
 import { 
   LayoutDashboard, Users, CalendarRange, Settings as SettingsIcon, 
   List as ListIcon, Building2, LogOut, Loader2, Lock, DollarSign,
   ChevronLeft, ChevronRight, Menu, X as CloseIcon, UserCircle,
-  ArrowUpDown
+  ArrowUpDown, CheckSquare, Bell
 } from 'lucide-react';
 import { useAuth } from './auth/AuthProvider';
 
@@ -27,6 +30,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen }:
   
   const navItems = [
     { id: 'projects', label: 'Projects', path: '/projects', icon: <LayoutDashboard size={20} />, roles: ['Admin', 'Producer', 'External Producer', 'Production Assistant', 'Accountant', 'Crew'] },
+    { id: 'tasks', label: 'Tasks', path: '/tasks', icon: <CheckSquare size={20} />, roles: ['Admin', 'Producer', 'External Producer', 'Production Assistant', 'Crew'] },
     { id: 'crew', label: 'Crew Database', path: '/crew', icon: <Users size={20} />, roles: ['Admin', 'Producer', 'External Producer', 'Production Assistant'] },
     { id: 'companies', label: 'Companies', path: '/companies', icon: <Building2 size={20} />, roles: ['Admin', 'Producer', 'Accountant'] },
     { id: 'bookings', label: 'Bookings', path: '/bookings', icon: <CalendarRange size={20} />, roles: ['Admin', 'Producer', 'External Producer', 'Production Assistant'] },
@@ -44,6 +48,30 @@ const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen }:
 
   const accountUrl = `${import.meta.env.VITE_KEYCLOAK_URL}/realms/${import.meta.env.VITE_KEYCLOAK_REALM}/account`;
   const primaryRole = user?.roles.find(r => !['default-roles-ck-productions', 'offline_access', 'uma_authorization'].includes(r)) || user?.roles[0];
+
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      axios.get(`${API_URL}/api/notifications`).then(res => setNotifications(res.data)).catch(() => {});
+      const interval = setInterval(() => {
+        axios.get(`${API_URL}/api/notifications`).then(res => setNotifications(res.data)).catch(() => {});
+      }, 60000); // Check every minute
+      return () => clearInterval(interval);
+    }
+  }, [user]);
+
+  const unreadCount = notifications.filter(n => !n.isRead).length;
+
+  const markAsRead = async (id: number) => {
+    try {
+      await axios.put(`${API_URL}/api/notifications/${id}/read`);
+      setNotifications(notifications.map(n => n.id === id ? { ...n, isRead: true } : n));
+    } catch (error) {
+      console.error(error);
+    }
+  };
 
   return (
     <>
@@ -112,8 +140,53 @@ const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen }:
           })}
         </nav>
 
+        <div className="border-t border-blue-800 relative">
+          {/* Notifications Dropdown */}
+          {isNotifOpen && (
+            <div className={`
+              absolute bottom-full bg-white rounded-2xl shadow-2xl mb-2 overflow-hidden text-gray-900 animate-in slide-in-from-bottom-2 duration-200 z-[60]
+              ${isCollapsed ? 'w-64 left-20' : 'w-72 left-4 right-4'}
+            `}>
+              <div className="p-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
+                <h3 className="font-black uppercase tracking-widest text-[10px] text-gray-500">Notifications</h3>
+                {unreadCount > 0 && <span className="text-[9px] bg-blue-100 text-blue-600 px-2 py-0.5 rounded-full font-bold">{unreadCount} New</span>}
+              </div>
+              <div className="max-h-64 overflow-y-auto no-scrollbar">
+                {notifications.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-gray-400 italic">No notifications</div>
+                ) : (
+                  notifications.map(n => (
+                    <div key={n.id} onClick={() => markAsRead(n.id)} className={`p-4 border-b border-gray-50 cursor-pointer hover:bg-blue-50 transition ${n.isRead ? 'opacity-50' : ''}`}>
+                      <p className="text-xs font-bold text-gray-900">{n.title}</p>
+                      <p className="text-[10px] text-gray-500 mt-1 line-clamp-2">{n.message}</p>
+                      <p className="text-[8px] text-gray-400 mt-2 font-mono">{new Date(n.createdAt).toLocaleDateString()}</p>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          <button 
+            onClick={() => { setIsNotifOpen(!isNotifOpen); setIsUserMenuOpen(false); }}
+            className={`w-full flex items-center transition-all duration-300 hover:bg-blue-800 group ${
+              isCollapsed ? 'justify-center p-4 gap-0' : 'p-4 gap-3'
+            }`}
+          >
+            <div className="relative">
+              <Bell size={20} className="text-blue-300 group-hover:text-white transition-colors" />
+              {unreadCount > 0 && <div className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full border-2 border-blue-900" />}
+            </div>
+            {!isCollapsed && (
+              <div className="text-left flex-1 min-w-0 animate-in fade-in duration-300">
+                <p className="text-sm font-bold text-blue-100">Notifications</p>
+              </div>
+            )}
+          </button>
+        </div>
+
         {/* Unified User Menu at Bottom */}
-        <div className="mt-auto border-t border-blue-800 relative">
+        <div className="border-t border-blue-800 relative">
           {isUserMenuOpen && (
             <div className={`
               absolute bottom-full bg-white rounded-2xl shadow-2xl mb-2 overflow-hidden text-gray-900 animate-in slide-in-from-bottom-2 duration-200 z-[60]
@@ -247,6 +320,7 @@ const App: React.FC = () => {
             <Routes>
               <Route path="/" element={<ProjectDashboard />} />
               <Route path="/projects" element={<ProjectDashboard />} />
+              <Route path="/tasks" element={<TasksDashboard />} />
               <Route path="/crew" element={<CrewList />} />
               <Route path="/companies" element={<CompanyList />} />
               <Route path="/bookings" element={<BookingOverview />} />

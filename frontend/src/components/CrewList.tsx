@@ -415,9 +415,23 @@ const CrewList: React.FC = () => {
                 {(member.emails || [])[0] && <div className="flex items-center gap-2"><Mail size={12} className="text-gray-300" /><span className="truncate">{(member.emails || [])[0].email}</span></div>}
                 {(member.phones || [])[0] && <div className="flex items-center gap-2"><Phone size={12} className="text-gray-300" /><span>{(member.phones || [])[0].number}</span></div>}
 
-                <div className="flex flex-wrap gap-1 pt-3 mt-3 border-t border-gray-50">
-                  {(member.categories || []).map(c => <span key={c.id} className="bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded text-[8px] font-black uppercase">{c.name}</span>)}
-                  {(member.skills || []).map(s => <span key={s.id} className="bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded text-[8px] font-black uppercase">{s.name}</span>)}
+                <div className="space-y-3 pt-3 mt-3 border-t border-gray-50">
+                  {(member.categories || []).length > 0 && (
+                    <div className="flex items-start gap-1.5">
+                      <TagIcon size={10} className="text-gray-300 mt-0.5 shrink-0" />
+                      <div className="flex flex-wrap gap-1">
+                        {(member.categories || []).map(c => <span key={c.id} className="bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded-[4px] text-[7px] font-black uppercase tracking-tighter">{c.name}</span>)}
+                      </div>
+                    </div>
+                  )}
+                  {(member.skills || []).length > 0 && (
+                    <div className="flex items-start gap-1.5">
+                      <UserCheck size={10} className="text-blue-300 mt-0.5 shrink-0" />
+                      <div className="flex flex-wrap gap-1">
+                        {(member.skills || []).map(s => <span key={s.id} className="bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded-[4px] text-[7px] font-black uppercase tracking-tighter">{s.name}</span>)}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap gap-x-4 gap-y-2 pt-3 mt-1">
@@ -469,9 +483,23 @@ const CrewList: React.FC = () => {
                     <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase ${member.type === 'INTERNAL' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>{member.type.replace('_', ' ')}</span>
                   </td>
                   <td className="px-6 py-4">
-                    <div className="flex flex-wrap gap-1">
-                      {(member.categories || []).map(c => <span key={c.id} className="bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded text-[8px] font-black uppercase">{c.name}</span>)}
-                      {(member.skills || []).map(s => <span key={s.id} className="bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded text-[8px] font-black uppercase">{s.name}</span>)}
+                    <div className="space-y-2">
+                      {(member.categories || []).length > 0 && (
+                        <div className="flex items-center gap-1.5">
+                          <TagIcon size={8} className="text-gray-300 shrink-0" />
+                          <div className="flex flex-wrap gap-1">
+                            {(member.categories || []).map(c => <span key={c.id} className="bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded-[3px] text-[7px] font-black uppercase tracking-tighter">{c.name}</span>)}
+                          </div>
+                        </div>
+                      )}
+                      {(member.skills || []).length > 0 && (
+                        <div className="flex items-center gap-1.5">
+                          <UserCheck size={8} className="text-blue-300 shrink-0" />
+                          <div className="flex flex-wrap gap-1">
+                            {(member.skills || []).map(s => <span key={s.id} className="bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded-[3px] text-[7px] font-black uppercase tracking-tighter">{s.name}</span>)}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </td>
                   <td className="px-6 py-4">

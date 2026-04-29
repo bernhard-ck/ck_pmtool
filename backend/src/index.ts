@@ -718,7 +718,7 @@ app.get('/api/tasks/export', async (req: Request, res: Response) => {
 app.get('/api/tasks/:id', async (req: Request, res: Response) => {
   try {
     const task = await prisma.task.findUnique({
-      where: { id: parseInt(req.params.id) },
+      where: { id: parseInt(req.params.id as string) },
       include: {
         creator: true,
         assignee: true,
@@ -767,7 +767,7 @@ app.put('/api/tasks/:id', async (req: Request, res: Response) => {
     const user = await prisma.user.findUnique({ where: { keycloakId: req.user!.sub } });
     if (!user) return res.status(404).json({ error: 'User not found' });
 
-    const taskId = parseInt(req.params.id);
+    const taskId = parseInt(req.params.id as string);
     const oldTask = await prisma.task.findUnique({ where: { id: taskId } });
     if (!oldTask) return res.status(404).json({ error: 'Task not found' });
 
@@ -817,7 +817,7 @@ app.post('/api/tasks/:id/duplicate', async (req: Request, res: Response) => {
   try {
     const user = await prisma.user.findUnique({ where: { keycloakId: req.user!.sub } });
     const original = await prisma.task.findUnique({
-      where: { id: parseInt(req.params.id) },
+      where: { id: parseInt(req.params.id as string) },
       include: { projects: true, checklist: true }
     });
     if (!original || !user) return res.status(404).json({ error: 'Not found' });
@@ -844,7 +844,7 @@ app.post('/api/tasks/:id/duplicate', async (req: Request, res: Response) => {
 
 app.delete('/api/tasks/:id', async (req: Request, res: Response) => {
   try {
-    await prisma.task.delete({ where: { id: parseInt(req.params.id) } });
+    await prisma.task.delete({ where: { id: parseInt(req.params.id as string) } });
     res.status(204).send();
   } catch (error) {
     res.status(400).json({ error: 'Delete failed' });
@@ -874,7 +874,7 @@ app.put('/api/notifications/:id/read', async (req: Request, res: Response) => {
   if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
   try {
     const notification = await prisma.notification.update({
-      where: { id: parseInt(req.params.id) },
+      where: { id: parseInt(req.params.id as string) },
       data: { isRead: true }
     });
     res.json(notification);

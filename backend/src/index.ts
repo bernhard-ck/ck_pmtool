@@ -1348,6 +1348,11 @@ app.post('/api/projects/:id/exports', async (req: Request, res: Response) => {
       for (const category of categories) {
         const categoryNeeds = sortedNeeds.filter(n => (n.category || 'General') === category);
         
+        // Safety check: if we are low on the page, start on a new page to prevent overlapping
+        if (doc.y > doc.page.height - 150) {
+          doc.addPage();
+        }
+
         doc.fontSize(14).font('Helvetica-Bold').fillColor('black').text(category.toUpperCase(), { underline: true });
         doc.moveDown(0.5);
 
@@ -1371,6 +1376,7 @@ app.post('/api/projects/:id/exports', async (req: Request, res: Response) => {
         };
 
         await doc.table(table, {
+          width: 535, // A4 width (595) - margins (30*2)
           prepareHeader: () => doc.font("Helvetica-Bold").fontSize(9),
           prepareRow: () => doc.font("Helvetica").fontSize(9),
         });

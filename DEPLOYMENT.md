@@ -117,4 +117,4 @@ If you change domains, update `frontend/vite.config.ts` in the `allowedHosts` ar
 ## 🛠 Manual Deployment (Legacy)
 If not using Docker:
 1. `backend`: `npm install && npm run build && npm run start` (Requires `.env`)
-2. `frontend`: `npm install && npm run build && npm run preview -- --port 5173 --host`
+2. `frontend`: `npm install --legacy-peer-deps && npm run build && npm run preview -- --port 5173 --host`

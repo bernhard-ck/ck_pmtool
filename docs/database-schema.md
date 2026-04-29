@@ -1,6 +1,6 @@
 # Database Schema Reference
 
-*Last Updated: 2026-04-29 (Session Summary)*
+*Last Updated: 2026-04-30 (Post-Deployment Fixes)*
 
 This document provides a detailed overview of the PostgreSQL database schema managed by Prisma.
 

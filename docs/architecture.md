@@ -1,6 +1,6 @@
 # CK Productions - Architecture Overview
 
-*Last Updated: 2026-04-29 (Session Summary)*
+*Last Updated: 2026-04-30 (Post-Deployment Fixes)*
 
 ## Project Structure
 - `backend/`: Node.js Express server with Prisma ORM.
@@ -8,10 +8,10 @@
 - `docs/`: Technical documentation, session logs, and schema references.
 
 ## Core Technologies
-- **Runtime:** Node.js 20+
-- **Frontend:** React 18, Tailwind CSS, Lucide Icons, Vite
-- **Backend:** Express.js, Multer (multipart handling)
-- **Database:** PostgreSQL 17
+- **Runtime:** Node.js 24 (Backend), Node 24 (Frontend Build)
+- **Frontend:** React 19, Tailwind CSS 4, Lucide Icons, Vite 8
+- **Backend:** Express.js 5, Multer (multipart handling)
+- **Database:** PostgreSQL 15+
 - **ORM:** Prisma 7
 - **Storage:** Nextcloud via WebDAV (Dynamic Proxy)
 - **Authentication:** Keycloak (OIDC) via `react-oidc-context` and `jwks-rsa`.
@@ -20,7 +20,11 @@
 
 ## Technical Architecture
 
-### 1. Authentication & Identity
+### 1. Dependency Management (React 19)
+- **Problem**: Some legacy libraries (like `gantt-task-react`) have strict peer dependencies for React 18, causing installation failures with React 19.
+- **Solution**: The project uses the **npm `overrides`** field in `frontend/package.json` to force sub-dependencies to use React 19. This eliminates the need for the `--legacy-peer-deps` flag during deployment and ensures a consistent dependency tree.
+
+### 2. Authentication & Identity
 - **OIDC Integration**: The frontend uses a global `AuthProvider` to manage the OpenID Connect flow with Keycloak.
 - **User Synchronization**: Local `User` table automatically upserts from Keycloak tokens during API requests to provide task assignees.
 - **Secure Dev Mode**: A built-in "Mock Auth" system allows for development without a live Keycloak instance. It is strictly disabled in production via `import.meta.env.DEV` and `process.env.NODE_ENV` checks.

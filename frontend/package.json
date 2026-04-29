@@ -25,6 +25,10 @@
     "react-phone-number-input": "^3.4.16",
     "react-router-dom": "^7.14.1"
   },
+  "overrides": {
+    "react": "$react",
+    "react-dom": "$react-dom"
+  },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
     "@types/node": "^24.12.2",

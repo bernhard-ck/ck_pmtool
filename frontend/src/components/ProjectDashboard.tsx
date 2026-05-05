@@ -289,7 +289,11 @@ const AutocompleteInput: React.FC<{
 }> = ({ label, placeholder, suggestions, onSelect, icon, value, onChange }) => {
   const [isOpen, setIsOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const filtered = suggestions.filter(s => s.toLowerCase().includes(value.toLowerCase()) && value.length > 0);
+  const filtered = (suggestions || []).filter(s => 
+    typeof s === 'string' && 
+    s.toLowerCase().includes((value || '').toLowerCase()) && 
+    (value || '').length > 0
+  );
   useEffect(() => {
     const handleClick = (e: MouseEvent) => { if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) setIsOpen(false); };
     document.addEventListener('mousedown', handleClick);
@@ -300,8 +304,8 @@ const AutocompleteInput: React.FC<{
       <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1 flex items-center gap-1.5">{icon} {label}</label>
       <input className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all shadow-sm font-medium" placeholder={placeholder} value={value} onChange={(e) => { onChange(e.target.value); setIsOpen(true); }} onFocus={() => setIsOpen(true)} />
       {isOpen && filtered.length > 0 && (
-        <div className="absolute z-[100] left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-xl max-h-40 overflow-y-auto">
-          {filtered.map((s, i) => (<button key={i} type="button" className="w-full text-left px-4 py-2.5 text-sm hover:bg-blue-50 font-medium" onClick={() => { onSelect(s); setIsOpen(false); }}>{s}</button>))}
+        <div className="absolute z-[100] left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-xl max-h-40 overflow-y-auto py-1">
+          {filtered.map((s, i) => (<button key={i} type="button" className="w-full text-left px-4 py-2 text-xs hover:bg-blue-50 font-bold text-gray-700" onClick={() => { onSelect(s); setIsOpen(false); }}>{s}</button>))}
         </div>
       )}
     </div>
@@ -562,7 +566,12 @@ const ProjectDashboard: React.FC = () => {
         axios.get(`${API_URL}/api/settings/needs/suggestions`),
         axios.get(`${API_URL}/api/settings/skills`)
       ]);
-      setNeedsSuggestions(needsRes.data); 
+      const mappedNeeds = {
+        names: needsRes.data.names || [],
+        categories: (needsRes.data.categories || []).map((c: any) => typeof c === 'string' ? c : c.name),
+        subCategories: (needsRes.data.subCategories || []).map((s: any) => typeof s === 'string' ? s : s.name)
+      };
+      setNeedsSuggestions(mappedNeeds); 
       setGlobalSkills(skillsRes.data.map((s: any) => s.name));
     } catch (error) { console.error(error); }
   };
@@ -1016,7 +1025,7 @@ const ProjectDashboard: React.FC = () => {
                         </div>
                         <div className="space-y-1 relative flex-1">
                           <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1 flex items-center gap-1.5"><MapPin size={12} /> Delivery Point</label>
-                          <input className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 font-bold uppercase shadow-sm" value={newNeed.location} onChange={e => setNewNeed({...newNeed, location: e.target.value})} />
+                          <input className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 font-bold shadow-sm" value={newNeed.location} onChange={e => setNewNeed({...newNeed, location: e.target.value})} />
                         </div>
                         <div className="space-y-1 relative flex-1">
                           <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1 flex items-center gap-1.5"><Calendar size={12} /> From</label>
@@ -1042,74 +1051,73 @@ const ProjectDashboard: React.FC = () => {
                       }, {}))
                       .sort(([a], [b]) => a.localeCompare(b))
                       .map(([category, subGroups]: [string, any]) => (
-                        <div key={category} className="space-y-6">
-                          <h5 className="flex items-center gap-3 text-xs font-black text-blue-900 uppercase tracking-[0.3em] border-l-4 border-blue-600 pl-4 ml-2 bg-blue-50/50 py-2 rounded-r-xl">{category}</h5>
-                          <div className="space-y-8 ml-6 border-l border-gray-100 pl-6">
-                            {Object.entries(subGroups)
-                              .sort(([a], [b]) => {
-                                if (a === '') return -1;
-                                if (b === '') return 1;
-                                return a.localeCompare(b);
-                              })
-                              .map(([subCategory, needs]: [string, any]) => (
-                                <div key={subCategory} className="space-y-4">
-                                  {subCategory !== '' && <h6 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] flex items-center gap-2"><Filter size={10} /> {subCategory}</h6>}
-                                  <div className="grid grid-cols-1 gap-3">
-                                    {needs.map((need: ProjectNeed) => (
-                                      <div key={need.id} className={`flex flex-col lg:flex-row lg:items-center justify-between p-6 bg-white border rounded-3xl shadow-sm hover:shadow-md transition group ${editingNeedId === need.id ? 'border-blue-400 ring-2 ring-blue-50' : 'border-gray-100'}`}>
-                                        {editingNeedId === need.id ? (
-                                          <div className="flex-1 space-y-4 animate-in fade-in duration-300">
-                                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-                                              <div className="md:col-span-1 shrink-0">
-                                                <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">QTY</label>
-                                                <input type="number" className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.quantity} onChange={e => setEditingNeed({...editingNeed, quantity: parseInt(e.target.value)})} />
-                                              </div>
-                                              <div className="md:col-span-3">
-                                                <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">NAME</label>
-                                                <input className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.name} onChange={e => setEditingNeed({...editingNeed, name: e.target.value})} />
-                                              </div>
-                                              <div className="md:col-span-2">
-                                                <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">CATEGORY</label>
-                                                <input className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.category} onChange={e => setEditingNeed({...editingNeed, category: e.target.value})} />
-                                              </div>
-                                              <div className="md:col-span-2">
-                                                <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">SUB-CATEGORY</label>
-                                                <input className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.subCategory || ''} onChange={e => setEditingNeed({...editingNeed, subCategory: e.target.value})} />
-                                              </div>
-                                              <div className="md:col-span-4">
-                                                <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">DELIVERY POINT</label>
-                                                <input className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold uppercase" value={editingNeed.location || ''} onChange={e => setEditingNeed({...editingNeed, location: e.target.value})} />
-                                              </div>
+                      <div key={category} className="space-y-6">
+                        <h5 className="flex items-center gap-3 text-xs font-black text-blue-900 tracking-[0.3em] border-l-4 border-blue-600 pl-4 ml-2 bg-blue-50/50 py-2 rounded-r-xl">{category}</h5>
+                        <div className="space-y-8 ml-6 border-l border-gray-100 pl-6">
+                          {Object.entries(subGroups)
+                            .sort(([a], [b]) => {
+                              if (a === '') return -1;
+                              if (b === '') return 1;
+                              return a.localeCompare(b);
+                            })
+                            .map(([subCategory, needs]: [string, any]) => (
+                              <div key={subCategory} className="space-y-4">
+                                {subCategory !== '' && <h6 className="text-[10px] font-black text-gray-400 tracking-[0.2em] flex items-center gap-2"><Filter size={10} /> {subCategory}</h6>}
+                                <div className="grid grid-cols-1 gap-3">
+                                  {needs.map((need: ProjectNeed) => (
+                                    <div key={need.id} className={`flex flex-col lg:flex-row lg:items-center justify-between p-6 bg-white border rounded-3xl shadow-sm hover:shadow-md transition group ${editingNeedId === need.id ? 'border-blue-400 ring-2 ring-blue-50' : 'border-gray-100'}`}>
+                                      {editingNeedId === need.id ? (
+                                        <div className="flex-1 space-y-4 animate-in fade-in duration-300">
+                                          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+                                            <div className="md:col-span-1 shrink-0">
+                                              <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">QTY</label>
+                                              <input type="number" className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.quantity} onChange={e => setEditingNeed({...editingNeed, quantity: parseInt(e.target.value)})} />
                                             </div>
-                                            <div className="flex flex-col md:flex-row justify-between items-end gap-4 border-t border-gray-50 pt-4">
-                                              <div className="flex-1 grid grid-cols-2 gap-4 max-w-sm">
-                                                <div>
-                                                  <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">FROM DATE</label>
-                                                  <input type="date" className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.fromDate ? editingNeed.fromDate.split('T')[0] : ''} onChange={e => setEditingNeed({...editingNeed, fromDate: e.target.value})} />
-                                                </div>
-                                                <div>
-                                                  <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">UNTIL DATE</label>
-                                                  <input type="date" className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.untilDate ? editingNeed.untilDate.split('T')[0] : ''} onChange={e => setEditingNeed({...editingNeed, untilDate: e.target.value})} />
-                                                </div>
-                                              </div>
-                                              <div className="flex gap-2">
-                                                <button type="button" onClick={() => setEditingNeedId(null)} className="px-6 py-2 text-[10px] font-black text-gray-400 uppercase tracking-widest hover:text-gray-600 transition">Cancel</button>
-                                                <button type="button" onClick={() => handleUpdateNeed(need.id, editingNeed)} className="px-8 py-2 bg-blue-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-blue-100 hover:bg-blue-700 transition">Apply Changes</button>
-                                              </div>
+                                            <div className="md:col-span-3">
+                                              <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">NAME</label>
+                                              <input className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.name} onChange={e => setEditingNeed({...editingNeed, name: e.target.value})} />
+                                            </div>
+                                            <div className="md:col-span-2">
+                                              <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">CATEGORY</label>
+                                              <input className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.category} onChange={e => setEditingNeed({...editingNeed, category: e.target.value})} />
+                                            </div>
+                                            <div className="md:col-span-2">
+                                              <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">SUB-CATEGORY</label>
+                                              <input className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.subCategory || ''} onChange={e => setEditingNeed({...editingNeed, subCategory: e.target.value})} />
+                                            </div>
+                                            <div className="md:col-span-4">
+                                              <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">DELIVERY POINT</label>
+                                              <input className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.location || ''} onChange={e => setEditingNeed({...editingNeed, location: e.target.value})} />
                                             </div>
                                           </div>
-                                        ) : (
-                                          <>
-                                            <div className="flex items-center gap-6 flex-1 min-w-0">
-                                              <div className="p-3 bg-gray-50 text-gray-400 rounded-2xl group-hover:bg-blue-50 group-hover:text-blue-600 transition-colors flex items-center justify-center min-w-[3.5rem]">
-                                                {need.quantity > 1 ? <span className="text-lg font-black">{need.quantity}</span> : <ShoppingBag size={20} />}
+                                          <div className="flex flex-col md:flex-row justify-between items-end gap-4 border-t border-gray-50 pt-4">
+                                            <div className="flex-1 grid grid-cols-2 gap-4 max-w-sm">
+                                              <div>
+                                                <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">FROM DATE</label>
+                                                <input type="date" className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.fromDate ? editingNeed.fromDate.split('T')[0] : ''} onChange={e => setEditingNeed({...editingNeed, fromDate: e.target.value})} />
                                               </div>
-                                              <div className="min-w-0">
-                                                <div className="text-sm font-black text-gray-900 uppercase tracking-tight truncate">{need.name} {need.quantity > 1 && <span className="text-gray-400 font-bold ml-1">x{need.quantity}</span>}</div>
-                                                <div className="flex items-center gap-3 text-[10px] text-gray-400 font-bold mt-1 uppercase tracking-tighter"><MapPin size={10} className="text-red-300" /> {need.location || 'Location TBD'}</div>
+                                              <div>
+                                                <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1 ml-1">UNTIL DATE</label>
+                                                <input type="date" className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={editingNeed.untilDate ? editingNeed.untilDate.split('T')[0] : ''} onChange={e => setEditingNeed({...editingNeed, untilDate: e.target.value})} />
                                               </div>
                                             </div>
-                                            <div className="flex flex-wrap items-center gap-4 mt-4 lg:mt-0 lg:ml-6 shrink-0">
+                                            <div className="flex gap-2">
+                                              <button type="button" onClick={() => setEditingNeedId(null)} className="px-6 py-2 text-[10px] font-black text-gray-400 uppercase tracking-widest hover:text-gray-600 transition">Cancel</button>
+                                              <button type="button" onClick={() => handleUpdateNeed(need.id, editingNeed)} className="px-8 py-2 bg-blue-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-blue-100 hover:bg-blue-700 transition">Apply Changes</button>
+                                            </div>
+                                          </div>
+                                        </div>
+                                      ) : (
+                                        <>
+                                          <div className="flex items-center gap-6 flex-1 min-w-0">
+                                            <div className="p-3 bg-gray-50 text-gray-400 rounded-2xl group-hover:bg-blue-50 group-hover:text-blue-600 transition-colors flex items-center justify-center min-w-[3.5rem]">
+                                              {need.quantity > 1 ? <span className="text-lg font-black">{need.quantity}</span> : <ShoppingBag size={20} />}
+                                            </div>
+                                            <div className="min-w-0">
+                                              <div className="text-sm font-black text-gray-900 tracking-tight truncate">{need.name} {need.quantity > 1 && <span className="text-gray-400 font-bold ml-1">x{need.quantity}</span>}</div>
+                                              <div className="flex items-center gap-3 text-[10px] text-gray-400 font-bold mt-1 tracking-tighter"><MapPin size={10} className="text-red-300" /> {need.location || 'Location TBD'}</div>
+                                            </div>
+                                          </div>                                            <div className="flex flex-wrap items-center gap-4 mt-4 lg:mt-0 lg:ml-6 shrink-0">
                                               <div className="flex items-center gap-2 bg-gray-50/50 px-4 py-2 rounded-2xl border border-gray-100 shadow-inner">
                                                 <span className="text-[8px] font-black text-gray-300 uppercase tracking-widest mr-2">FROM</span>
                                                 <button onClick={() => handleAdjustNeedDate(need, 'fromDate', -1)} className="p-1 hover:text-blue-600 transition"><Minus size={14} /></button>
@@ -1175,7 +1183,7 @@ const ProjectDashboard: React.FC = () => {
                                 return acc;
                               }, {})).map(([cat, needs]: [string, any]) => (
                                 <div key={cat} className="space-y-4">
-                                  <div className="flex items-center gap-3 text-[9px] font-black text-blue-600 uppercase tracking-widest border-b border-blue-100/50 pb-2">{cat}</div>
+                                  <div className="flex items-center gap-3 text-[9px] font-black text-blue-600 tracking-widest border-b border-blue-100/50 pb-2">{cat}</div>
                                   {needs.map((need: ProjectNeed) => {
                                     const start = need.fromDate ? new Date(need.fromDate) : null;
                                     const end = need.untilDate ? new Date(need.untilDate) : start;
@@ -1191,10 +1199,10 @@ const ProjectDashboard: React.FC = () => {
 
                                     return (
                                       <div key={need.id} className="flex gap-4 items-center">
-                                        <div className="w-48 shrink-0 truncate text-[10px] font-black uppercase text-gray-700 tracking-tight">{need.name}</div>
+                                        <div className="w-48 shrink-0 truncate text-[10px] font-black text-gray-700 tracking-tight">{need.name}</div>
                                         <div className="flex-1 h-8 bg-white/30 rounded-lg relative flex items-center shadow-inner overflow-hidden border border-gray-50">
                                           <div className="absolute h-6 bg-blue-600/80 rounded-md shadow-lg border border-blue-400/30 flex items-center px-3 transition-all" style={{ left: `${Math.max(0, leftPos)}%`, width: `${Math.min(100 - Math.max(0, leftPos), widthPos)}%` }}>
-                                            <span className="text-[8px] font-black text-white uppercase truncate">{need.quantity > 1 ? `${need.quantity}x ` : ''}{need.name}</span>
+                                            <span className="text-[8px] font-black text-white truncate">{need.quantity > 1 ? `${need.quantity}x ` : ''}{need.name}</span>
                                           </div>
                                         </div>
                                       </div>

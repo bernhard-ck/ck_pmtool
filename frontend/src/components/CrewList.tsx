@@ -66,7 +66,11 @@ const AutocompleteInput: React.FC<{
   const [value, setValue] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const filtered = (suggestions || []).filter(s => s.toLowerCase().includes(value.toLowerCase()) && value.length > 0);
+  const filtered = (suggestions || []).filter(s => 
+    typeof s === 'string' && 
+    s.toLowerCase().includes((value || '').toLowerCase()) && 
+    (value || '').length > 0
+  );
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => { if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) setIsOpen(false); };
@@ -82,11 +86,11 @@ const AutocompleteInput: React.FC<{
           <input className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500" placeholder={placeholder} value={value} onChange={(e) => { setValue(e.target.value); setIsOpen(true); }} onFocus={() => setIsOpen(true)} />
           {isOpen && filtered.length > 0 && (
             <div className="absolute z-50 left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-xl max-h-40 overflow-y-auto">
-              {filtered.map((s, i) => (<button key={i} className="w-full text-left px-3 py-2 text-sm hover:bg-blue-50" onClick={() => { onSelect(s); setValue(''); setIsOpen(false); }}>{s}</button>))}
+              {filtered.map((s, i) => (<button key={i} type="button" className="w-full text-left px-3 py-2 text-sm hover:bg-blue-50" onClick={() => { onSelect(s); setValue(''); setIsOpen(false); }}>{s}</button>))}
             </div>
           )}
         </div>
-        <button onClick={() => { if(value) { onSelect(value); setValue(''); } }} className="p-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"><Plus size={18} /></button>
+        <button type="button" onClick={() => { if(value) { onSelect(value); setValue(''); } }} className="p-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"><Plus size={18} /></button>
       </div>
     </div>
   );

@@ -1840,7 +1840,7 @@ app.post('/api/projects/:id/exports', async (req: Request, res: Response) => {
           doc.addPage();
         }
 
-        doc.fontSize(14).font('Helvetica-Bold').fillColor('black').text(category.toUpperCase(), { underline: true });
+        doc.fontSize(14).font('Helvetica-Bold').fillColor('black').text(category, { underline: true });
         doc.moveDown(0.5);
 
         const table = {

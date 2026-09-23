@@ -72,3 +72,30 @@ All endpoints (except `/health`) require an OpenID Connect (Keycloak) Bearer Tok
 
 ## Health Check
 - **GET** `/health`: Public system status check.
+
+## Inventory & Assets
+Endpoints for managing physical equipment, scanning, and logistics.
+
+- **GET** `/api/assets`
+  - Fetches all assets and constructs an infinite-depth nested tree via `parentId` mapping.
+  - Returns: Array of `Asset` objects (root items) with populated `children` arrays.
+- **GET** `/api/assets/locations`
+  - Fetches all warehouse zones/locations.
+- **POST** `/api/assets`
+  - Creates a new physical asset or bulk consumable.
+- **PUT** `/api/assets/:id`
+  - Updates asset metadata (including logistics details like weight and dimensions).
+- **DELETE** `/api/assets/:id`
+  - Removes an asset and cascades deletion to logs.
+- **POST** `/api/assets/:id/checkout`
+  - Checks out an item to a `Project` or `User`.
+  - Body: `{ projectId?, assigneeId?, notes?, checkoutQty?, childrenUpdates? }`
+  - Logic: Updates status to `IN_USE` and creates a `CHECK_OUT` log. Bulk quantities > 1 trigger DB record splitting to separate "Available" from "In Use" stock.
+- **POST** `/api/assets/:id/checkin`
+  - Checks an item back in, resolving any logistics issues.
+  - Body: `{ notes?, returnedQty?, missingQty?, brokenQty?, consumedQty?, childrenUpdates? }`
+  - Logic: Returns item to `AVAILABLE`. Generates automated status splices for Missing/Broken/Consumed portions.
+- **PATCH** `/api/assets/logs/:logId/notes`
+  - Resolves or clears a specific user-submitted note from an asset's history log.
+  - Body: `{ notes: null | string }`
+

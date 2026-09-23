@@ -1,0 +1,9 @@
+-- AlterTable
+ALTER TABLE "Asset" ADD COLUMN     "assigneeId" INTEGER,
+ADD COLUMN     "dimHeight" DOUBLE PRECISION,
+ADD COLUMN     "dimLength" DOUBLE PRECISION,
+ADD COLUMN     "dimWidth" DOUBLE PRECISION,
+ADD COLUMN     "weight" DOUBLE PRECISION;
+
+-- AddForeignKey
+ALTER TABLE "Asset" ADD CONSTRAINT "Asset_assigneeId_fkey" FOREIGN KEY ("assigneeId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;

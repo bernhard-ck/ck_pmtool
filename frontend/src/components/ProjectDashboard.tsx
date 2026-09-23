@@ -80,7 +80,7 @@ interface Project {
   id: number; name: string; description?: string; status: string; location?: string;
   startDate?: string; endDate?: string; archived: boolean; tags: string[];
   projectDates: ProjectDate[]; positions: Position[]; documents: any[]; links: ProjectLink[]; needs: ProjectNeed[]; debriefs: ProjectDebrief[]; exports: ProjectExport[];
-  budgetLines: ProjectBudgetLine[]; expenses: ProjectExpense[];
+  budgetLines: ProjectBudgetLine[]; expenses: ProjectExpense[]; assets?: any[];
   clientId?: number;
   client?: any;
   salesBudget?: number;
@@ -660,7 +660,8 @@ const ProjectDashboard: React.FC = () => {
         debriefs: project.debriefs || [],
         exports: project.exports || [],
         budgetLines: project.budgetLines || [],
-        expenses: project.expenses || []
+        expenses: project.expenses || [],
+        assets: project.assets || []
       };
 
       setSelectedProject(safeProject);
@@ -1216,6 +1217,70 @@ const ProjectDashboard: React.FC = () => {
                       </div>
                     </div>
                   )}
+                </div>
+              )}
+              {activeTab === 'assets' && (
+                <div className="space-y-6 animate-in fade-in duration-300">
+                  <div className="flex justify-between items-center">
+                    <h3 className="text-lg font-black text-gray-900 uppercase tracking-tighter">Assigned Assets</h3>
+                  </div>
+                  
+                  <div className="bg-white rounded-[2rem] shadow-sm border border-gray-100 overflow-hidden">
+                    <div className="p-4 bg-gray-50/50 border-b border-gray-100 flex items-center justify-between">
+                      <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">
+                        Total Items: {selectedProject?.assets?.length || 0}
+                      </p>
+                    </div>
+                    
+                    {(!selectedProject?.assets || selectedProject.assets.length === 0) ? (
+                      <div className="p-12 text-center text-gray-400 font-medium">
+                        No assets checked out to this project.
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="bg-white border-b border-gray-100">
+                              <th className="p-4 text-[10px] font-black text-gray-400 uppercase tracking-widest w-1/3">Item / Case</th>
+                              <th className="p-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Barcode</th>
+                              <th className="p-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Status</th>
+                              <th className="p-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Contents</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {selectedProject.assets.map((asset: any) => (
+                              <tr key={asset.id} className="border-b border-gray-100 hover:bg-gray-50/50">
+                                <td className="p-4">
+                                  <div className="flex items-center gap-3">
+                                    <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-blue-50 text-blue-600 shrink-0">
+                                      <Package size={16} />
+                                    </div>
+                                    <div>
+                                      <p className="text-sm font-bold text-gray-900">{asset.name}</p>
+                                      <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">{asset.category || 'Uncategorized'}</p>
+                                    </div>
+                                  </div>
+                                </td>
+                                <td className="p-4 font-mono text-xs text-gray-500">{asset.barcode || '-'}</td>
+                                <td className="p-4">
+                                  <span className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                                    {asset.status.replace('_', ' ')}
+                                  </span>
+                                </td>
+                                <td className="p-4">
+                                  {asset.children && asset.children.length > 0 ? (
+                                    <span className="text-xs font-bold text-gray-600">{asset.children.length} nested items</span>
+                                  ) : (
+                                    <span className="text-xs text-gray-400">-</span>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
               {activeTab === 'files' && (

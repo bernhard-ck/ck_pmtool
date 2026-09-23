@@ -25,6 +25,15 @@
     - Tracking for **Partial Invoicing** (e.g. advance payments) with statuses (Ready, Sent, Paid, Hold).
 - **UI UX Stability**: Implemented smart dropdown positioning and system-wide safety guards for asynchronous data loading.
 
+
+### Phase 8: Inventory & Assets Management (September 2026)
+- **Asset Hierarchy**: Introduced an infinite-depth nesting system for physical assets (e.g. Cables inside a Flightcase inside a Pallet).
+- **Logistics Calculator**: Real-time aggregation of total volume (m³) and weight (kg) for assets checked out to specific projects or personnel.
+- **Check-in/Check-out Engine**: 
+  - Advanced workflows for bulk items vs. unique serialized items.
+  - Granular post-rental status updates (Returned, Missing, Broken, Consumed) handling partial check-ins.
+- **Barcode & Tagging**: Full UI/UX for barcode scanning and generating printable asset tags formatted for standard A4 and Dymo printers.
+
 ## 3. Technical Insights & Architecture Patterns
 
 ### A. Tiered Role-Based Access Control (RBAC)
@@ -37,41 +46,6 @@
 
 ### C. Input Safety & Localization
 - **Pattern**: Localized numeric entry via `EuropeanNumberInput`.
-- **Insight**: Allowing users to enter data using their native decimal separator (comma) while processing it as valid floats in the background improves data accuracy and user satisfaction.
-
-## 4. Current Architecture State
-
-### Backend
-- **Prisma Schema**: High-integrity relations between Projects, Companies, Budget Lines, Expenses, and Invoices.
-- **API**: Versioned routes with detailed logging and error reporting.
-
-### Frontend
-- **Routing**: Multi-tab project views and specialized main-level pages (Crew, Companies, Bookings, Sales).
-- **State Management**: Robust null-safety throughout the UI prevents crashes on partial data loads.
-
-## 5. Future Roadmap
-1. **Contract Generation**: Automated PDF contracting using rate card and project data.
-2. **Availability Automation**: Email/SMS outreach for crew availability requests.
-3. **Advanced Analytics**: Visual dashboards for budget vs. actual performance across multiple projects.
-
+- **Insight**: Allowing users to enter data using their native decimal separator (comma) while processing it as valid floats in the background improves data accuracy 
 ---
-*Created: April 18, 2026 | Last Updated: Session Summary (April 29, 2026)*
-and user satisfaction.
-
-## 4. Current Architecture State
-
-### Backend
-- **Prisma Schema**: High-integrity relations between Projects, Companies, Budget Lines, Expenses, and Invoices.
-- **API**: Versioned routes with detailed logging and error reporting.
-
-### Frontend
-- **Routing**: Multi-tab project views and specialized main-level pages (Crew, Companies, Bookings, Sales).
-- **State Management**: Robust null-safety throughout the UI prevents crashes on partial data loads.
-
-## 5. Future Roadmap
-1. **Contract Generation**: Automated PDF contracting using rate card and project data.
-2. **Availability Automation**: Email/SMS outreach for crew availability requests.
-3. **Advanced Analytics**: Visual dashboards for budget vs. actual performance across multiple projects.
-
----
-*Created: April 18, 2026 | Last Updated: Session Summary (April 22, 2026)*
+*Created: April 18, 2026 | Last Updated: September 23, 2026*

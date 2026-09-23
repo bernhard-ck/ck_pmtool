@@ -17,6 +17,7 @@ const auth_1 = require("./auth");
 const fs_1 = __importDefault(require("fs"));
 const pdfkit_table_1 = __importDefault(require("pdfkit-table"));
 const papaparse_1 = __importDefault(require("papaparse"));
+const assets_1 = require("./routes/assets");
 dotenv_1.default.config();
 const app = (0, express_1.default)();
 const pool = new pg_1.default.Pool({ connectionString: process.env.DATABASE_URL });
@@ -33,16 +34,51 @@ app.get('/health', (req, res) => {
 });
 // Protect all API routes
 app.use('/api', auth_1.requireAuth);
+// Sync user from Keycloak to local DB
+const syncUser = async (req, res, next) => {
+    if (req.user) {
+        try {
+            await prisma.user.upsert({
+                where: { keycloakId: req.user.sub },
+                update: {
+                    username: req.user.preferred_username,
+                    email: req.user.email || null,
+                    firstName: req.user.given_name || null,
+                    lastName: req.user.family_name || null,
+                    roles: req.user.roles
+                },
+                create: {
+                    keycloakId: req.user.sub,
+                    username: req.user.preferred_username,
+                    email: req.user.email || null,
+                    firstName: req.user.given_name || null,
+                    lastName: req.user.family_name || null,
+                    roles: req.user.roles
+                }
+            });
+        }
+        catch (error) {
+            console.error('[SYNC] Failed to sync user:', error);
+        }
+    }
+    next();
+};
+app.use('/api', syncUser);
+// Register Asset Routes
+(0, assets_1.registerAssetRoutes)(app, prisma);
 // --- Settings Management ---
 app.get('/api/settings/categories', async (req, res) => {
-    const cats = await prisma.category.findMany({ orderBy: { name: 'asc' } });
-    res.json(cats);
+    const cats = await prisma.category.findMany({
+        include: { _count: { select: { crewMembers: true } } },
+        orderBy: { name: 'asc' }
+    });
+    res.json(cats.map(c => ({ id: c.id, name: c.name, count: c._count.crewMembers })));
 });
 app.post('/api/settings/categories', async (req, res) => {
     try {
         const { name } = req.body;
         const cat = await prisma.category.create({ data: { name } });
-        res.status(201).json(cat);
+        res.status(201).json({ ...cat, count: 0 });
     }
     catch (error) {
         res.status(400).json({ error: 'Failed' });
@@ -68,14 +104,17 @@ app.delete('/api/settings/categories/:id', async (req, res) => {
     }
 });
 app.get('/api/settings/skills', async (req, res) => {
-    const skills = await prisma.skill.findMany({ orderBy: { name: 'asc' } });
-    res.json(skills);
+    const skills = await prisma.skill.findMany({
+        include: { _count: { select: { crewMembers: true } } },
+        orderBy: { name: 'asc' }
+    });
+    res.json(skills.map(s => ({ id: s.id, name: s.name, count: s._count.crewMembers })));
 });
 app.post('/api/settings/skills', async (req, res) => {
     try {
         const { name } = req.body;
         const skill = await prisma.skill.create({ data: { name } });
-        res.status(201).json(skill);
+        res.status(201).json({ ...skill, count: 0 });
     }
     catch (error) {
         res.status(400).json({ error: 'Failed' });
@@ -122,16 +161,21 @@ app.post('/api/settings/:type/rename', async (req, res) => {
 app.get('/api/settings/needs/suggestions', async (req, res) => {
     try {
         const names = await prisma.projectNeed.findMany({ select: { name: true }, distinct: ['name'] });
-        const categories = await prisma.projectNeed.findMany({ select: { category: true }, distinct: ['category'] });
-        const subCategories = await prisma.projectNeed.findMany({
+        const categories = await prisma.projectNeed.groupBy({
+            by: ['category'],
+            _count: { category: true },
+            orderBy: { category: 'asc' }
+        });
+        const subCategories = await prisma.projectNeed.groupBy({
             where: { subCategory: { not: null } },
-            select: { subCategory: true },
-            distinct: ['subCategory']
+            by: ['subCategory'],
+            _count: { subCategory: true },
+            orderBy: { subCategory: 'asc' }
         });
         res.json({
             names: names.map(n => n.name),
-            categories: categories.map(c => c.category),
-            subCategories: subCategories.map(s => s.subCategory)
+            categories: categories.map(c => ({ name: c.category, count: c._count.category })),
+            subCategories: subCategories.map(s => ({ name: s.subCategory, count: s._count.subCategory }))
         });
     }
     catch (error) {
@@ -141,12 +185,78 @@ app.get('/api/settings/needs/suggestions', async (req, res) => {
 app.get('/api/settings/phases', async (req, res) => {
     try {
         const defaultPhases = ['Development', 'Financing', 'Pre-production', 'Preparation', 'Rehearsal', 'Tech setup', 'Preview', 'Show', 'Production', 'Deadline', 'Post-production', 'Marketing', 'Distribution', 'Closing'];
-        const dbPhases = await prisma.projectDate.findMany({ select: { label: true }, distinct: ['label'] });
-        const allPhases = Array.from(new Set([...defaultPhases, ...dbPhases.map(p => p.label)]));
-        res.json(allPhases.sort((a, b) => a.localeCompare(b)));
+        const dbPhases = await prisma.projectDate.groupBy({
+            by: ['label'],
+            _count: { label: true }
+        });
+        const phaseCounts = new Map();
+        defaultPhases.forEach(p => phaseCounts.set(p, 0));
+        dbPhases.forEach(p => phaseCounts.set(p.label, p._count.label));
+        const result = Array.from(phaseCounts.entries()).map(([name, count]) => ({ name, count }));
+        res.json(result.sort((a, b) => a.name.localeCompare(b.name)));
     }
     catch (error) {
         res.status(500).json({ error: 'Failed to fetch phases' });
+    }
+});
+// --- Task Categories ---
+app.get('/api/settings/tasks/categories', async (req, res) => {
+    try {
+        const categories = await prisma.taskCategory.findMany({
+            include: { _count: { select: { tasks: true } } },
+            orderBy: { name: 'asc' }
+        });
+        res.json(categories.map(c => ({ id: c.id, name: c.name, count: c._count.tasks })));
+    }
+    catch (error) {
+        res.status(500).json({ error: 'Failed' });
+    }
+});
+app.post('/api/settings/tasks/categories', async (req, res) => {
+    try {
+        const { name } = req.body;
+        const cat = await prisma.taskCategory.create({ data: { name } });
+        res.status(201).json({ ...cat, count: 0 });
+    }
+    catch (error) {
+        res.status(400).json({ error: 'Failed' });
+    }
+});
+app.put('/api/settings/tasks/categories/:id', async (req, res) => {
+    try {
+        const { name } = req.body;
+        const cat = await prisma.taskCategory.update({ where: { id: parseInt(req.params.id) }, data: { name } });
+        res.json(cat);
+    }
+    catch (error) {
+        res.status(400).json({ error: 'Failed' });
+    }
+});
+app.delete('/api/settings/tasks/categories/:id', async (req, res) => {
+    try {
+        await prisma.taskCategory.delete({ where: { id: parseInt(req.params.id) } });
+        res.status(204).send();
+    }
+    catch (error) {
+        res.status(400).json({ error: 'Delete failed (Category might be in use)' });
+    }
+});
+app.delete('/api/settings/:type/:name', async (req, res) => {
+    const { type, name } = req.params;
+    try {
+        if (type === 'needs_categories') {
+            await prisma.projectNeed.updateMany({ where: { category: name }, data: { category: 'General' } });
+        }
+        else if (type === 'needs_subcategories') {
+            await prisma.projectNeed.updateMany({ where: { subCategory: name }, data: { subCategory: null } });
+        }
+        else if (type === 'project_phases') {
+            await prisma.projectDate.deleteMany({ where: { label: name } });
+        }
+        res.status(204).send();
+    }
+    catch (error) {
+        res.status(400).json({ error: 'Delete failed' });
     }
 });
 app.get('/api/settings/nextcloud', async (req, res) => {
@@ -201,6 +311,18 @@ app.post('/api/settings/:type/merge', async (req, res) => {
                 await prisma.skill.delete({ where: { id: parseInt(sourceId) } });
             }
         }
+        else if (type === 'task_categories') {
+            const source = await prisma.taskCategory.findUnique({ where: { id: parseInt(sourceId) }, include: { tasks: true } });
+            if (source) {
+                for (const task of source.tasks) {
+                    await prisma.task.update({
+                        where: { id: task.id },
+                        data: { categoryId: parseInt(targetId) }
+                    });
+                }
+                await prisma.taskCategory.delete({ where: { id: parseInt(sourceId) } });
+            }
+        }
         else if (type === 'needs_categories') {
             await prisma.projectNeed.updateMany({
                 where: { category: sourceName },
@@ -229,7 +351,8 @@ app.post('/api/settings/:type/merge', async (req, res) => {
 // --- RBAC Helpers ---
 const SENSITIVE_ROLES = ['Admin', 'Accountant', 'Producer', 'External Producer'];
 const hasSensitiveAccess = (req) => {
-    return req.user?.roles?.some(role => SENSITIVE_ROLES.includes(role)) || false;
+    const userRoles = req.user?.roles?.map(r => r.toLowerCase()) || [];
+    return userRoles.some(role => SENSITIVE_ROLES.map(sr => sr.toLowerCase()).includes(role));
 };
 const maskCrewMember = (member, hasAccess) => {
     if (hasAccess)
@@ -254,20 +377,29 @@ const maskCrewMember = (member, hasAccess) => {
             note: member.note,
             dietary: member.dietary,
             clothingSize: member.clothingSize,
+            licensePlate: member.licensePlate,
+            driversLicense: member.driversLicense,
             documents: member.documents,
-            rating: member.rating
+            rating: member.rating,
+            createdAt: member.createdAt
         };
-    const masked = { ...member };
-    delete masked.rateCards;
-    delete masked.rating;
-    delete masked.passportNumber;
-    delete masked.idNumber;
-    delete masked.birthday;
-    delete masked.note;
-    delete masked.dietary;
-    delete masked.clothingSize;
-    delete masked.documents;
-    return masked;
+    return {
+        id: member.id,
+        firstName: member.firstName,
+        lastName: member.lastName,
+        displayName: member.displayName,
+        middleName: member.middleName,
+        pronouns: member.pronouns,
+        type: member.type,
+        categories: member.categories,
+        skills: member.skills,
+        licensePlate: member.licensePlate,
+        driversLicense: member.driversLicense,
+        dietary: member.dietary,
+        clothingSize: member.clothingSize,
+        archived: member.archived,
+        createdAt: member.createdAt
+    };
 };
 const maskCompany = (company, hasAccess) => {
     if (hasAccess)
@@ -290,7 +422,8 @@ const maskCompany = (company, hasAccess) => {
             archived: company.archived,
             rating: company.rating,
             contacts: company.contacts,
-            crewMembers: company.crewMembers
+            crewMembers: company.crewMembers,
+            createdAt: company.createdAt
         };
     return {
         id: company.id,
@@ -303,8 +436,10 @@ const maskCompany = (company, hasAccess) => {
         website: company.website,
         instagram: company.instagram,
         linkedin: company.linkedin,
-        archived: company.archived
-        // phone, email, taxId, notes, rating, contacts, crewMembers omitted
+        archived: company.archived,
+        createdAt: company.createdAt,
+        contacts: [],
+        crewMembers: []
     };
 };
 const maskBooking = (booking, hasAccess) => {
@@ -338,8 +473,9 @@ const maskBooking = (booking, hasAccess) => {
     return masked;
 };
 const maskBudgetLine = (line, roles) => {
-    const isAdminOrAccountant = roles.some(r => ['Admin', 'Accountant'].includes(r));
-    const isProducer = roles.some(r => ['Producer', 'External Producer'].includes(r));
+    const userRoles = roles.map(r => r.toLowerCase());
+    const isAdminOrAccountant = userRoles.some(r => ['admin', 'accountant'].includes(r));
+    const isProducer = userRoles.some(r => ['producer', 'external producer'].includes(r));
     if (isAdminOrAccountant)
         return {
             id: line.id,
@@ -387,6 +523,367 @@ const maskInvoice = (invoice, hasAccess) => {
         };
     return null;
 };
+// --- Users Routes ---
+app.get('/api/users', async (req, res) => {
+    try {
+        const users = await prisma.user.findMany({
+            orderBy: { username: 'asc' },
+            select: {
+                id: true,
+                username: true,
+                email: true,
+                firstName: true,
+                lastName: true,
+                roles: true
+            }
+        });
+        res.json(users);
+    }
+    catch (error) {
+        res.status(500).json({ error: 'Failed to fetch users' });
+    }
+});
+// --- Tasks Routes ---
+const logTaskHistory = async (taskId, userId, changeType, oldValue, newValue) => {
+    await prisma.taskHistory.create({
+        data: { taskId, userId, changeType, oldValue: oldValue?.toString(), newValue: newValue?.toString() }
+    });
+};
+app.get('/api/tasks', async (req, res) => {
+    if (!req.user)
+        return res.status(401).json({ error: 'Unauthorized' });
+    const userRoles = req.user.roles.map(r => r.toLowerCase());
+    const isAdmin = userRoles.includes('admin');
+    const isProducer = userRoles.some(r => ['producer', 'external producer'].includes(r));
+    const isExternalProducer = userRoles.includes('external producer');
+    try {
+        const user = await prisma.user.findUnique({ where: { keycloakId: req.user.sub } });
+        if (!user)
+            return res.status(404).json({ error: 'User not found' });
+        let where = {};
+        if (!isAdmin) {
+            if (isProducer && !isExternalProducer) {
+                where.OR = [
+                    { creatorId: user.id },
+                    { assigneeId: user.id },
+                    { projects: { some: {} } }
+                ];
+            }
+            else {
+                where.OR = [
+                    { creatorId: user.id },
+                    { assigneeId: user.id }
+                ];
+            }
+        }
+        const { status, importance, categoryId, projectId, assigneeId, archived, search } = req.query;
+        if (status)
+            where.status = { in: Array.isArray(status) ? status : [status] };
+        if (importance)
+            where.importance = { in: Array.isArray(importance) ? importance : [importance] };
+        if (categoryId)
+            where.categoryId = parseInt(categoryId);
+        if (projectId)
+            where.projects = { some: { id: parseInt(projectId) } };
+        if (assigneeId)
+            where.assigneeId = parseInt(assigneeId);
+        where.archived = archived === 'true';
+        if (search) {
+            where.OR = [
+                ...(where.OR || []),
+                { title: { contains: String(search), mode: 'insensitive' } },
+                { description: { contains: String(search), mode: 'insensitive' } }
+            ];
+        }
+        const tasks = await prisma.task.findMany({
+            where,
+            include: {
+                creator: true,
+                assignee: true,
+                category: true,
+                projects: { select: { id: true, name: true } },
+                checklist: true,
+                _count: { select: { checklist: true } }
+            },
+            orderBy: { updatedAt: 'desc' }
+        });
+        res.json(tasks);
+    }
+    catch (error) {
+        res.status(500).json({ error: 'Failed to fetch tasks' });
+    }
+});
+app.get('/api/tasks/export', async (req, res) => {
+    if (!req.user)
+        return res.status(401).json({ error: 'Unauthorized' });
+    const format = req.query.format; // 'CSV' or 'PDF'
+    if (!['CSV', 'PDF'].includes(format))
+        return res.status(400).json({ error: 'Invalid format' });
+    const userRoles = req.user.roles.map(r => r.toLowerCase());
+    const isAdmin = userRoles.includes('admin');
+    const isProducer = userRoles.some(r => ['producer', 'external producer'].includes(r));
+    const isExternalProducer = userRoles.includes('external producer');
+    try {
+        const user = await prisma.user.findUnique({ where: { keycloakId: req.user.sub } });
+        if (!user)
+            return res.status(404).json({ error: 'User not found' });
+        let where = {};
+        if (!isAdmin) {
+            if (isProducer && !isExternalProducer) {
+                where.OR = [{ creatorId: user.id }, { assigneeId: user.id }, { projects: { some: {} } }];
+            }
+            else {
+                where.OR = [{ creatorId: user.id }, { assigneeId: user.id }];
+            }
+        }
+        const { status, importance, categoryId, projectId, assigneeId, archived, search } = req.query;
+        if (status)
+            where.status = { in: Array.isArray(status) ? status : [status] };
+        if (importance)
+            where.importance = { in: Array.isArray(importance) ? importance : [importance] };
+        if (categoryId)
+            where.categoryId = parseInt(categoryId);
+        if (projectId)
+            where.projects = { some: { id: parseInt(projectId) } };
+        if (assigneeId)
+            where.assigneeId = parseInt(assigneeId);
+        where.archived = archived === 'true';
+        if (search) {
+            where.OR = [
+                ...(where.OR || []),
+                { title: { contains: String(search), mode: 'insensitive' } },
+                { description: { contains: String(search), mode: 'insensitive' } }
+            ];
+        }
+        const tasks = await prisma.task.findMany({
+            where,
+            include: { creator: true, assignee: true, category: true, projects: true },
+            orderBy: { updatedAt: 'desc' }
+        });
+        const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+        const filename = `Tasks_Export_${timestamp}.${format.toLowerCase()}`;
+        if (format === 'CSV') {
+            const csvData = tasks.map(t => ({
+                ID: t.id,
+                Title: t.title,
+                Status: t.status,
+                Importance: t.importance,
+                Deadline: t.deadline ? new Date(t.deadline).toLocaleDateString() : '',
+                Category: t.category?.name || '',
+                Assignee: t.assignee ? `${t.assignee.firstName} ${t.assignee.lastName}` : '',
+                Projects: t.projects.map(p => p.name).join(' | '),
+                Archived: t.archived ? 'Yes' : 'No'
+            }));
+            const csv = papaparse_1.default.unparse(csvData);
+            res.header('Content-Type', 'text/csv');
+            res.attachment(filename);
+            return res.send(csv);
+        }
+        else {
+            res.header('Content-Type', 'application/pdf');
+            res.attachment(filename);
+            const doc = new pdfkit_table_1.default({ margin: 30, size: 'A4' });
+            doc.pipe(res);
+            doc.fontSize(22).font('Helvetica-Bold').text('Tasks Export', { align: 'center' });
+            doc.moveDown(0.5);
+            doc.fontSize(10).font('Helvetica').fillColor('gray').text(`Generated: ${new Date().toLocaleString()}`, { align: 'center' });
+            doc.moveDown(2);
+            const table = {
+                headers: [
+                    { label: "Task", property: 'title', width: 140 },
+                    { label: "Status", property: 'status', width: 60 },
+                    { label: "Assignee", property: 'assignee', width: 80 },
+                    { label: "Deadline", property: 'deadline', width: 60 },
+                    { label: "Projects", property: 'projects', width: 100 },
+                ],
+                datas: tasks.map(t => ({
+                    title: t.title,
+                    status: t.status,
+                    assignee: t.assignee ? `${t.assignee.firstName} ${t.assignee.lastName}` : '-',
+                    deadline: t.deadline ? new Date(t.deadline).toLocaleDateString() : '-',
+                    projects: t.projects.length > 0 ? t.projects.map(p => p.name).join(', ') : '-'
+                }))
+            };
+            await doc.table(table, {
+                width: 535,
+                prepareHeader: () => doc.font("Helvetica-Bold").fontSize(9),
+                prepareRow: () => doc.font("Helvetica").fontSize(9),
+            });
+            doc.end();
+        }
+    }
+    catch (error) {
+        console.error(error);
+        res.status(500).json({ error: 'Failed to generate export' });
+    }
+});
+app.get('/api/tasks/:id', async (req, res) => {
+    try {
+        const task = await prisma.task.findUnique({
+            where: { id: parseInt(req.params.id) },
+            include: {
+                creator: true,
+                assignee: true,
+                category: true,
+                projects: true,
+                checklist: { orderBy: { id: 'asc' } },
+                history: { include: { user: true }, orderBy: { createdAt: 'desc' } }
+            }
+        });
+        if (!task)
+            return res.status(404).json({ error: 'Task not found' });
+        res.json(task);
+    }
+    catch (error) {
+        res.status(500).json({ error: 'Failed' });
+    }
+});
+app.post('/api/tasks', async (req, res) => {
+    try {
+        const user = await prisma.user.findUnique({ where: { keycloakId: req.user.sub } });
+        if (!user)
+            return res.status(404).json({ error: 'User not found' });
+        const { title, description, startDate, deadline, importance, status, categoryId, assigneeId, projectIds, checklist } = req.body;
+        const task = await prisma.task.create({
+            data: {
+                title, description,
+                startDate: startDate ? new Date(startDate) : null,
+                deadline: deadline ? new Date(deadline) : null,
+                importance, status,
+                categoryId: categoryId ? parseInt(categoryId) : null,
+                assigneeId: assigneeId ? parseInt(assigneeId) : null,
+                creatorId: user.id,
+                projects: { connect: (projectIds || []).map((id) => ({ id })) },
+                checklist: { create: (checklist || []).map((c) => ({ content: c.content, isDone: c.isDone || false })) }
+            },
+            include: { creator: true, assignee: true, category: true, projects: true, checklist: true }
+        });
+        await logTaskHistory(task.id, user.id, 'TASK_CREATED', null, task.status);
+        res.status(201).json(task);
+    }
+    catch (error) {
+        res.status(400).json({ error: 'Failed to create task' });
+    }
+});
+app.put('/api/tasks/:id', async (req, res) => {
+    try {
+        const user = await prisma.user.findUnique({ where: { keycloakId: req.user.sub } });
+        if (!user)
+            return res.status(404).json({ error: 'User not found' });
+        const taskId = parseInt(req.params.id);
+        const oldTask = await prisma.task.findUnique({ where: { id: taskId } });
+        if (!oldTask)
+            return res.status(404).json({ error: 'Task not found' });
+        const { title, description, startDate, deadline, importance, status, categoryId, assigneeId, projectIds, checklist, archived } = req.body;
+        if (checklist) {
+            await prisma.taskChecklistItem.deleteMany({ where: { taskId } });
+        }
+        const task = await prisma.task.update({
+            where: { id: taskId },
+            data: {
+                title, description, archived,
+                startDate: startDate !== undefined ? (startDate ? new Date(startDate) : null) : undefined,
+                deadline: deadline !== undefined ? (deadline ? new Date(deadline) : null) : undefined,
+                importance, status,
+                categoryId: categoryId !== undefined ? (categoryId ? parseInt(categoryId) : null) : undefined,
+                assigneeId: assigneeId !== undefined ? (assigneeId ? parseInt(assigneeId) : null) : undefined,
+                projects: projectIds ? { set: projectIds.map((id) => ({ id })) } : undefined,
+                checklist: checklist ? { create: checklist.map((c) => ({ content: c.content, isDone: c.isDone || false })) } : undefined
+            },
+            include: { creator: true, assignee: true, category: true, projects: true, checklist: true }
+        });
+        if (status && status !== oldTask.status)
+            await logTaskHistory(task.id, user.id, 'STATUS_CHANGE', oldTask.status, status);
+        if (assigneeId !== undefined && assigneeId !== oldTask.assigneeId) {
+            await logTaskHistory(task.id, user.id, 'ASSIGNMENT_CHANGE', oldTask.assigneeId?.toString() || 'None', assigneeId?.toString() || 'None');
+            if (assigneeId && assigneeId !== user.id) {
+                await prisma.notification.create({
+                    data: {
+                        userId: assigneeId,
+                        title: 'Task Assigned',
+                        message: `You have been assigned to the task: ${task.title}`,
+                        type: 'TASK_ASSIGNED'
+                    }
+                });
+            }
+        }
+        res.json(task);
+    }
+    catch (error) {
+        res.status(400).json({ error: 'Update failed' });
+    }
+});
+app.post('/api/tasks/:id/duplicate', async (req, res) => {
+    try {
+        const user = await prisma.user.findUnique({ where: { keycloakId: req.user.sub } });
+        const original = await prisma.task.findUnique({
+            where: { id: parseInt(req.params.id) },
+            include: { projects: true, checklist: true }
+        });
+        if (!original || !user)
+            return res.status(404).json({ error: 'Not found' });
+        const task = await prisma.task.create({
+            data: {
+                title: `${original.title} (Copy)`,
+                description: original.description,
+                startDate: original.startDate,
+                deadline: original.deadline,
+                importance: original.importance,
+                status: 'To Do',
+                categoryId: original.categoryId,
+                creatorId: user.id,
+                projects: { connect: original.projects.map(p => ({ id: p.id })) },
+                checklist: { create: original.checklist.map(c => ({ content: c.content, isDone: false })) }
+            }
+        });
+        res.status(201).json(task);
+    }
+    catch (error) {
+        res.status(400).json({ error: 'Duplicate failed' });
+    }
+});
+app.delete('/api/tasks/:id', async (req, res) => {
+    try {
+        await prisma.task.delete({ where: { id: parseInt(req.params.id) } });
+        res.status(204).send();
+    }
+    catch (error) {
+        res.status(400).json({ error: 'Delete failed' });
+    }
+});
+// --- Notifications Routes ---
+app.get('/api/notifications', async (req, res) => {
+    if (!req.user)
+        return res.status(401).json({ error: 'Unauthorized' });
+    try {
+        const user = await prisma.user.findUnique({ where: { keycloakId: req.user.sub } });
+        if (!user)
+            return res.status(404).json({ error: 'User not found' });
+        const notifications = await prisma.notification.findMany({
+            where: { userId: user.id },
+            orderBy: { createdAt: 'desc' },
+            take: 20
+        });
+        res.json(notifications);
+    }
+    catch (error) {
+        res.status(500).json({ error: 'Failed to fetch notifications' });
+    }
+});
+app.put('/api/notifications/:id/read', async (req, res) => {
+    if (!req.user)
+        return res.status(401).json({ error: 'Unauthorized' });
+    try {
+        const notification = await prisma.notification.update({
+            where: { id: parseInt(req.params.id) },
+            data: { isRead: true }
+        });
+        res.json(notification);
+    }
+    catch (error) {
+        res.status(400).json({ error: 'Failed to update notification' });
+    }
+});
 // --- Crew Members Routes ---
 app.get('/api/crew', async (req, res) => {
     const { search, type, category, skill, license, archived } = req.query;
@@ -478,8 +975,9 @@ app.post('/api/crew', async (req, res) => {
                 displayName: displayName || `${firstName} ${lastName}`.trim(),
                 birthday: birthday ? new Date(birthday) : null,
                 type: type || 'FREELANCER',
-                rating: rating ? parseInt(rating) : 0,
-                passportNumber, idNumber,
+                rating: (rating !== undefined && rating !== null && !isNaN(parseInt(String(rating)))) ? parseInt(String(rating)) : 0,
+                passportNumber,
+                idNumber,
                 licensePlate,
                 driversLicense: driversLicense || [],
                 dietary,
@@ -503,17 +1001,17 @@ app.post('/api/crew', async (req, res) => {
                     }))
                 },
                 companies: {
-                    connect: (companies || []).map((id) => ({ id }))
+                    connect: (companies || []).map((id) => ({ id: typeof id === 'string' ? parseInt(id) : id }))
                 },
                 rateCards: {
                     create: (rateCards || []).map((rc) => ({
                         title: rc.title,
-                        rate8hr: rc.rate8hr ? parseFloat(rc.rate8hr) : null,
-                        rate10hr: rc.rate10hr ? parseFloat(rc.rate10hr) : null,
-                        rate12hr: rc.rate12hr ? parseFloat(rc.rate12hr) : null,
-                        travelDayRate: rc.travelDayRate ? parseFloat(rc.travelDayRate) : null,
-                        buyoutRate: rc.buyoutRate ? parseFloat(rc.buyoutRate) : null,
-                        mileageRate: rc.mileageRate ? parseFloat(rc.mileageRate) : null,
+                        rate8hr: rc.rate8hr ? parseFloat(String(rc.rate8hr)) : null,
+                        rate10hr: rc.rate10hr ? parseFloat(String(rc.rate10hr)) : null,
+                        rate12hr: rc.rate12hr ? parseFloat(String(rc.rate12hr)) : null,
+                        travelDayRate: rc.travelDayRate ? parseFloat(String(rc.travelDayRate)) : null,
+                        buyoutRate: rc.buyoutRate ? parseFloat(String(rc.buyoutRate)) : null,
+                        mileageRate: rc.mileageRate ? parseFloat(String(rc.mileageRate)) : null,
                         validFrom: rc.validFrom ? new Date(rc.validFrom) : null,
                         validUntil: rc.validUntil ? new Date(rc.validUntil) : null
                     }))
@@ -529,7 +1027,7 @@ app.post('/api/crew', async (req, res) => {
     }
     catch (error) {
         console.error('Error creating crew member:', error);
-        res.status(400).json({ error: 'Failed to create' });
+        res.status(400).json({ error: 'Failed to create', details: error.message });
     }
 });
 app.put('/api/crew/:id', async (req, res) => {
@@ -699,10 +1197,10 @@ app.post('/api/companies', async (req, res) => {
             data: {
                 ...data,
                 notes,
-                rating: rating ? parseInt(rating) : 0,
+                rating: (rating !== undefined && rating !== null && !isNaN(parseInt(String(rating)))) ? parseInt(String(rating)) : 0,
                 contacts: { create: contacts || [] },
                 crewMembers: {
-                    connect: (crewMembers || []).map((id) => ({ id }))
+                    connect: (crewMembers || []).map((id) => ({ id: typeof id === 'string' ? parseInt(id) : id }))
                 }
             },
             include: { contacts: true, crewMembers: true }
@@ -711,8 +1209,8 @@ app.post('/api/companies', async (req, res) => {
         res.status(201).json(maskCompany(company, hasAccess));
     }
     catch (error) {
-        console.error(error);
-        res.status(400).json({ error: 'Failed to create company' });
+        console.error('Error creating company:', error);
+        res.status(400).json({ error: 'Failed to create company', details: error.message });
     }
 });
 app.put('/api/companies/:id', async (req, res) => {
@@ -861,7 +1359,8 @@ app.get('/api/projects/:id', async (req, res) => {
                 budgetLines: { include: { expenses: true, positions: { include: { bookings: true } } }, orderBy: { name: 'asc' } },
                 expenses: { orderBy: { date: 'desc' } },
                 client: true,
-                invoices: { orderBy: { date: 'desc' } }
+                invoices: { orderBy: { date: 'desc' } },
+                assets: { include: { children: true, location: true }, orderBy: { name: 'asc' } }
             }
         });
         if (!project) {
@@ -1254,12 +1753,28 @@ app.post('/api/projects/:id/exports', async (req, res) => {
         });
         if (!project)
             return res.status(404).json({ error: 'Project not found' });
+        // Sort needs by Category and then Sub-Category
+        const sortedNeeds = [...project.needs].sort((a, b) => {
+            const catA = (a.category || '').toLowerCase();
+            const catB = (b.category || '').toLowerCase();
+            if (catA !== catB)
+                return catA.localeCompare(catB);
+            const subA = (a.subCategory || '').toLowerCase();
+            const subB = (b.subCategory || '').toLowerCase();
+            return subA.localeCompare(subB);
+        });
         const version = project.exports.filter(e => e.type === type).length + 1;
         const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+        const exportsDir = path_1.default.resolve(process.cwd(), 'exports');
+        if (!fs_1.default.existsSync(exportsDir)) {
+            console.log(`[EXPORT] Creating directory: ${exportsDir}`);
+            fs_1.default.mkdirSync(exportsDir, { recursive: true });
+        }
         const filename = `Project_Needs_${project.name.replace(/[^a-z0-9]/gi, '_')}_v${version}_${timestamp}.${type.toLowerCase()}`;
-        const filePath = path_1.default.join(__dirname, '../exports', filename);
+        const filePath = path_1.default.join(exportsDir, filename);
+        console.log(`[EXPORT] Target file path: ${filePath}`);
         if (type === 'CSV') {
-            const csvData = project.needs.map(need => ({
+            const csvData = sortedNeeds.map(need => ({
                 Name: need.name,
                 Quantity: need.quantity,
                 Category: need.category,
@@ -1274,36 +1789,59 @@ app.post('/api/projects/:id/exports', async (req, res) => {
         else {
             const doc = new pdfkit_table_1.default({ margin: 30, size: 'A4' });
             const stream = fs_1.default.createWriteStream(filePath);
-            doc.pipe(stream);
-            doc.fontSize(20).text(`Project Needs: ${project.name}`, { align: 'center' });
-            doc.moveDown();
-            doc.fontSize(10).fillColor('gray').text(`Version: ${version} | Generated: ${new Date().toLocaleString()}`, { align: 'center' });
-            doc.moveDown(2);
-            const table = {
-                title: "Requirements List",
-                headers: [
-                    { label: "Need", property: 'name', width: 120 },
-                    { label: "Qty", property: 'quantity', width: 40 },
-                    { label: "Category", property: 'category', width: 90 },
-                    { label: "Sub-Category", property: 'subCategory', width: 90 },
-                    { label: "From", property: 'fromDate', width: 70 },
-                    { label: "Until", property: 'untilDate', width: 70 },
-                ],
-                datas: project.needs.map(n => ({
-                    name: n.name,
-                    quantity: n.quantity.toString(),
-                    category: n.category,
-                    subCategory: n.subCategory || '-',
-                    fromDate: n.fromDate ? new Date(n.fromDate).toLocaleDateString() : '-',
-                    untilDate: n.untilDate ? new Date(n.untilDate).toLocaleDateString() : '-'
-                }))
-            };
-            await doc.table(table, {
-                prepareHeader: () => doc.font("Helvetica-Bold").fontSize(10),
-                prepareRow: () => doc.font("Helvetica").fontSize(10),
+            stream.on('error', (err) => {
+                console.error('[EXPORT] Stream error event:', err);
             });
+            doc.pipe(stream);
+            // Header
+            doc.fontSize(22).font('Helvetica-Bold').text(`Project Needs: ${project.name}`, { align: 'center' });
+            doc.moveDown(0.5);
+            doc.fontSize(10).font('Helvetica').fillColor('gray').text(`Version: ${version} | Generated: ${new Date().toLocaleString()}`, { align: 'center' });
+            doc.moveDown(2);
+            // Group by category for better PDF layout
+            const categories = Array.from(new Set(sortedNeeds.map(n => n.category || 'General')));
+            for (const category of categories) {
+                const categoryNeeds = sortedNeeds.filter(n => (n.category || 'General') === category);
+                // Safety check: if we are low on the page, start on a new page to prevent overlapping
+                if (doc.y > doc.page.height - 150) {
+                    doc.addPage();
+                }
+                doc.fontSize(14).font('Helvetica-Bold').fillColor('black').text(category, { underline: true });
+                doc.moveDown(0.5);
+                const table = {
+                    headers: [
+                        { label: "Need", property: 'name', width: 110 },
+                        { label: "Qty", property: 'quantity', width: 30 },
+                        { label: "Sub-Category", property: 'subCategory', width: 80 },
+                        { label: "Delivery Point", property: 'location', width: 100 },
+                        { label: "From", property: 'fromDate', width: 55 },
+                        { label: "Until", property: 'untilDate', width: 55 },
+                    ],
+                    datas: categoryNeeds.map(n => ({
+                        name: n.name,
+                        quantity: n.quantity.toString(),
+                        subCategory: n.subCategory || '-',
+                        location: n.location || '-',
+                        fromDate: n.fromDate ? new Date(n.fromDate).toLocaleDateString() : '-',
+                        untilDate: n.untilDate ? new Date(n.untilDate).toLocaleDateString() : '-'
+                    }))
+                };
+                await doc.table(table, {
+                    width: 535, // A4 width (595) - margins (30*2)
+                    prepareHeader: () => doc.font("Helvetica-Bold").fontSize(9),
+                    prepareRow: () => doc.font("Helvetica").fontSize(9),
+                });
+                doc.moveDown(1.5);
+            }
             doc.end();
-            await new Promise((resolve) => stream.on('finish', resolve));
+            await new Promise((resolve, reject) => {
+                if (stream.destroyed) {
+                    reject(new Error('Stream destroyed before completion'));
+                    return;
+                }
+                stream.on('finish', resolve);
+                stream.on('error', reject);
+            });
         }
         const newExport = await prisma.projectExport.create({
             data: {
@@ -1326,13 +1864,31 @@ app.get('/api/exports/:id/download', async (req, res) => {
         const exportRecord = await prisma.projectExport.findUnique({ where: { id: parseInt(id) } });
         if (!exportRecord)
             return res.status(404).json({ error: 'Export not found' });
-        const filePath = path_1.default.join(__dirname, '../exports', exportRecord.filename);
+        const filePath = path_1.default.resolve(process.cwd(), 'exports', exportRecord.filename);
         if (!fs_1.default.existsSync(filePath))
             return res.status(404).json({ error: 'File not found on server' });
         res.download(filePath, exportRecord.filename);
     }
     catch (error) {
         res.status(500).json({ error: 'Download failed' });
+    }
+});
+app.delete('/api/exports/:id', async (req, res) => {
+    const { id } = req.params;
+    try {
+        const exportRecord = await prisma.projectExport.findUnique({ where: { id: parseInt(id) } });
+        if (!exportRecord)
+            return res.status(404).json({ error: 'Export not found' });
+        const filePath = path_1.default.resolve(process.cwd(), 'exports', exportRecord.filename);
+        if (fs_1.default.existsSync(filePath)) {
+            fs_1.default.unlinkSync(filePath);
+        }
+        await prisma.projectExport.delete({ where: { id: parseInt(id) } });
+        res.status(204).send();
+    }
+    catch (error) {
+        console.error('DELETE EXPORT ERROR:', error);
+        res.status(400).json({ error: 'Delete failed' });
     }
 });
 // --- Project Link Management ---

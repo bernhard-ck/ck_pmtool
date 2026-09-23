@@ -14,9 +14,10 @@ import {
   LayoutDashboard, Users, CalendarRange, Settings as SettingsIcon, 
   List as ListIcon, Building2, LogOut, Loader2, Lock, DollarSign,
   ChevronLeft, ChevronRight, Menu, X as CloseIcon, UserCircle,
-  ArrowUpDown, CheckSquare, Bell
+  ArrowUpDown, CheckSquare, Bell, Package
 } from 'lucide-react';
 import { useAuth } from './auth/AuthProvider';
+import AssetsList from './components/Assets/AssetsList';
 
 const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen }: { 
   isCollapsed: boolean, 
@@ -33,6 +34,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen }:
     { id: 'tasks', label: 'Tasks', path: '/tasks', icon: <CheckSquare size={20} />, roles: ['Admin', 'Producer', 'External Producer', 'Production Assistant', 'Crew'] },
     { id: 'crew', label: 'Crew Database', path: '/crew', icon: <Users size={20} />, roles: ['Admin', 'Producer', 'External Producer', 'Production Assistant'] },
     { id: 'companies', label: 'Companies', path: '/companies', icon: <Building2 size={20} />, roles: ['Admin', 'Producer', 'Accountant'] },
+    { id: 'assets', label: 'Assets', path: '/assets', icon: <Package size={20} />, roles: ['Admin', 'Producer', 'External Producer', 'Production Assistant', 'Accountant'] },
     { id: 'bookings', label: 'Bookings', path: '/bookings', icon: <CalendarRange size={20} />, roles: ['Admin', 'Producer', 'External Producer', 'Production Assistant'] },
     { id: 'sales', label: 'Sales', path: '/sales', icon: <DollarSign size={20} />, roles: ['Admin', 'Accountant'] },
     { id: 'lists', label: 'Lists', path: '/lists', icon: <ListIcon size={20} />, roles: ['Admin', 'Producer'] },
@@ -323,6 +325,7 @@ const App: React.FC = () => {
               <Route path="/tasks" element={<TasksDashboard />} />
               <Route path="/crew" element={<CrewList />} />
               <Route path="/companies" element={<CompanyList />} />
+              <Route path="/assets" element={<AssetsList />} />
               <Route path="/bookings" element={<BookingOverview />} />
               <Route path="/sales" element={<SalesOverview />} />
               <Route path="/lists" element={<Lists />} />

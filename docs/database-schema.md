@@ -229,5 +229,40 @@ Project documents are **not** stored in the local database. They are fetched in 
 #### `CrewDocument`
 Storage links for personnel-specific files (e.g., IDs, contracts).
 
+
+---
+
+### 6. Inventory & Assets
+
+#### `Asset`
+The core model for tracking physical equipment and consumables. Supports infinite nesting via parent-child relations.
+- `id`: Unique identifier (Int, PK).
+- `name`, `description`: General info.
+- `serialNumber`, `barcode`: Physical identification tracking.
+- `category`: Grouping label (e.g. "Camera", "Lighting").
+- `status`: Current physical state (`AVAILABLE`, `IN_USE`, `BROKEN`, `MISSING`).
+- `isCase`: Boolean flag for container assets (e.g. Flightcases) that hold other assets.
+- `isConsumable`: Boolean flag for items that are depleted upon use (e.g. Gaff tape).
+- `quantity`: Available stock count (for bulk items).
+- **Logistics Data**:
+  - `weight`: Weight in kilograms (Float).
+  - `dimLength`, `dimWidth`, `dimHeight`: Dimensions in centimeters (Float).
+- **Relations**: 
+  - `parentId`, `children`: Self-relation for infinite nesting trees.
+  - `locationId`: Physical warehouse location (`AssetLocation`).
+  - `projectId`: Currently assigned project.
+  - `assigneeId`: Currently assigned crew member (`User`).
+
+#### `AssetLocation`
+Warehouse zones or shelves.
+- `name`, `description`: Location details.
+
+#### `AssetLog`
+Immutable audit trail for asset life cycles.
+- `action`: Activity type (`CHECK_OUT`, `CHECK_IN`, `STATUS_CHANGE`, `CONSUME`).
+- `notes`: User-provided damage reports or context.
+- `createdAt`: Timestamp of event.
+- **Relations**: Linked to `Asset`, `User` (who performed action), and `Project`.
+
 #### `SystemSetting`
 Global key-value pairs (e.g., `NEXTCLOUD_URL`, `OIDC_ISSUER`).

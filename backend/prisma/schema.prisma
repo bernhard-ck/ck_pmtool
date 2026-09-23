@@ -1,5 +1,6 @@
 generator client {
   provider = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
 }
 
 datasource db {
@@ -185,6 +186,7 @@ model Project {
   salesBudget  Float?
   invoices     Invoice[]
   tasks        Task[]
+  assets       Asset[]
 }
 
 model User {
@@ -199,6 +201,8 @@ model User {
   tasksAssigned     Task[]         @relation("TasksAssigned")
   notifications     Notification[]
   taskHistoryItems  TaskHistory[]
+  assetLogs         AssetLog[]
+  assetsAssigned    Asset[]        @relation("AssetsAssigned")
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 }
@@ -438,4 +442,70 @@ model RateCard {
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
   bookings       Booking[]
+}
+
+model AssetLocation {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String?
+  assets      Asset[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Asset {
+  id           Int            @id @default(autoincrement())
+  name         String
+  description  String?
+  serialNumber String?
+  barcode      String?        @unique
+  category     String?        // e.g. "Camera", "Lighting"
+  status       AssetStatus    @default(AVAILABLE)
+  isCase       Boolean        @default(false)
+  isConsumable Boolean        @default(false)
+  quantity     Int            @default(1)
+  
+  locationId   Int?
+  location     AssetLocation? @relation(fields: [locationId], references: [id])
+  
+  parentId     Int?
+  parent       Asset?         @relation("AssetToAsset", fields: [parentId], references: [id])
+  children     Asset[]        @relation("AssetToAsset")
+  
+  projectId    Int?
+  project      Project?       @relation(fields: [projectId], references: [id])
+  
+  assigneeId   Int?
+  assignee     User?          @relation("AssetsAssigned", fields: [assigneeId], references: [id])
+
+  weight       Float?         // Weight in kg
+  dimLength    Float?         // Length in cm
+  dimWidth     Float?         // Width in cm
+  dimHeight    Float?         // Height in cm
+  
+  logs         AssetLog[]
+  
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+}
+
+enum AssetStatus {
+  AVAILABLE
+  IN_USE
+  BROKEN
+  MISSING
+  IN_REPAIR
+  TO_BE_REPLACED
+}
+
+model AssetLog {
+  id        Int      @id @default(autoincrement())
+  assetId   Int
+  asset     Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  projectId Int?
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id])
+  action    String   // CHECK_OUT, CHECK_IN, STATUS_CHANGE
+  notes     String?
+  createdAt DateTime @default(now())
 }

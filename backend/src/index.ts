@@ -12,6 +12,7 @@ import { requireAuth } from './auth';
 import fs from 'fs';
 import PDFDocument from 'pdfkit-table';
 import Papa from 'papaparse';
+import { registerAssetRoutes } from './routes/assets';
 
 dotenv.config();
 
@@ -65,6 +66,9 @@ const syncUser = async (req: Request, res: Response, next: any) => {
 };
 
 app.use('/api', syncUser);
+
+// Register Asset Routes
+registerAssetRoutes(app, prisma);
 
 // --- Settings Management ---
 app.get('/api/settings/categories', async (req, res) => {
@@ -1371,7 +1375,8 @@ app.get('/api/projects/:id', async (req: Request, res: Response) => {
         budgetLines: { include: { expenses: true, positions: { include: { bookings: true } } }, orderBy: { name: 'asc' } },
         expenses: { orderBy: { date: 'desc' } },
         client: true,
-        invoices: { orderBy: { date: 'desc' } }
+        invoices: { orderBy: { date: 'desc' } },
+        assets: { include: { children: true, location: true }, orderBy: { name: 'asc' } }
       }
     });
 
